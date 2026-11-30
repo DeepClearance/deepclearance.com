@@ -24,7 +24,8 @@ export function checkDraft(draft, evidence, config) {
     if (!claim.primary) reasons.push(`Claim ${index + 1} has no fetched primary source.`);
     if (!claim.quoteFound) reasons.push(`Claim ${index + 1} quote is not in the fetched source.`);
   });
-  if (!slugPattern.test(draft?.slug || "") || draft.slug.length > 100) reasons.push("Invalid slug.");
+  const slug = String(draft?.slug || "");
+  if (!slugPattern.test(slug) || slug.length > 100) reasons.push("Invalid slug.");
   for (const field of ["title", "summary", "xCopy"]) if (!draft?.[field]) reasons.push(`Missing ${field}.`);
   if (!Array.isArray(draft?.paragraphs) || !draft.paragraphs.length) reasons.push("Missing article text.");
   const everything = [draft?.title, draft?.summary, draft?.xCopy, ...(draft?.paragraphs || [])].join("\n").toLowerCase();

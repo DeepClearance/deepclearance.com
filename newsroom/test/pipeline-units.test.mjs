@@ -53,6 +53,8 @@ test("guardrails: primary source, verbatim quote, blocklist and X length", () =>
   assert.match(checkDraft({ ...draft, claims: [{ ...draft.claims[0], sourceUrl: "https://someblog.example/p" }] }, blog, config).reasons.join(), /no fetched primary source/);
   assert.match(checkDraft({ ...draft, xCopy: "🚨 " + draft.xCopy }, evidence, config).reasons.join(), /Blocked term/);
   assert.match(checkDraft({ ...draft, xCopy: "x".repeat(270) }, evidence, config).reasons.join(), /over 280/);
+  assert.match(checkDraft({ ...draft, slug: undefined }, evidence, config).reasons.join(), /Invalid slug/);
+  assert.equal(checkDraft({ ...draft, slug: undefined }, evidence, config).ok, false);
 });
 
 test("card rendering is off by default and pluggable", async () => {

@@ -71,7 +71,7 @@ export async function draftLeads(env, now) {
       const article = {
         slug, title: String(draft.title).slice(0, 240), summary: String(draft.summary).slice(0, 500), date: paramariboDate(now),
         paragraphs: draft.paragraphs?.map((p) => String(p).slice(0, 12000)) || [],
-        sources: [...new Map(check.claims.filter((c) => c.primary).map((c) => [c.sourceUrl, { title: `${lead.source_id} · ${c.fetchedAt.slice(0, 10)}`, url: c.sourceUrl }])).values()],
+        sources: [...new Map(check.claims.filter((c) => c.primary).map((c) => [c.sourceUrl, { title: `${lead.source_id} · ${(c.fetchedAt || "").slice(0, 10)}`, url: c.sourceUrl }])).values()],
         updates: [], xCopy: String(draft.xCopy || "").slice(0, 3000), draftXCopy: String(draft.xCopy || "").slice(0, 3000),
         claims: check.claims, limits: String(draft.limits || "").slice(0, 2000), image: null,
         pipeline: { leadId: lead.id, leadUrl: lead.url, via: lead.via, sourceId: lead.source_id, draftedAt: new Date(now).toISOString(), model: `${env.LLM_PROVIDER}:${env.LLM_MODEL}` },
