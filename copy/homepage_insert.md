@@ -22,7 +22,7 @@ One index, many institutions.
 
 Federal Reserve annual reports from 1996 through 2025, the federal accounting standard for classified defense spending, patents, contracts, and court documents sit in one index. One question can cross all of them.
 
-About 1,450,000 primary source passages, under one standard, each with its source attached.
+About 1,579,000 primary source passages, under one standard, each with its source attached.
 
 Pay with Lightning. Connect over MCP.
 
