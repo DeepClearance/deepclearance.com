@@ -38,7 +38,8 @@ AUTO_POSTING_ENABLED = "false"
 POSTING_KILL_SWITCH = "off"
 # Card rendering: "none" (default) or "stub". Card method is still open.
 CARD_RENDERER = "none"
-# Drafting model: "openai" | "xai" | "anthropic" | "openai-compatible". Empty = nothing is drafted.
+# Drafting model: "workers-ai" | "openai" | "xai" | "anthropic" | "openai-compatible".
+# workers-ai uses the AI binding below and does not use LLM_API_KEY. Empty = nothing is drafted.
 LLM_PROVIDER = ""
 LLM_MODEL = ""
 LLM_BASE_URL = ""
@@ -53,4 +54,7 @@ LLM_BASE_URL = ""
 # X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN, X_ACCOUNT_ID  Deep Clearance X app + account
 # X_TOKEN_KEY     32 random bytes, base64; seals the rotating X refresh token in D1
 # X_BEARER_TOKEN  app-only bearer token of the same X app, read-only, for lead accounts (optional)
-# LLM_API_KEY     drafting model key (optional; without it nothing is drafted)
+# LLM_API_KEY     drafting model key for openai, xai, anthropic, and openai-compatible. Not used by workers-ai.
+
+[ai]
+binding = "AI"

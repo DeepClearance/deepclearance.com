@@ -79,6 +79,24 @@ test("queue mode: monitors, dedups, drafts with a claim/evidence table, publishe
   assert.equal(calls.llm, 1, "the same lead is never drafted twice");
 });
 
+test("workers ai drafts without an API key", async (t) => {
+  const runs = [];
+  const { env, DB, calls } = await environment(t, {
+    LLM_PROVIDER: "workers-ai",
+    LLM_MODEL: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    LLM_API_KEY: "",
+    AI: { async run(model, input) { runs.push({ model, input }); return { response: LLM_REPLY }; } },
+  });
+  const report = await runPipeline(env);
+  assert.equal(report.draft.drafted, 1);
+  assert.equal(calls.llm, 0);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+  assert.equal(runs[0].input.response_format.type, "json_object");
+  assert.equal(runs[0].input.messages[0].role, "system");
+  assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM editions").get().n, 1);
+});
+
 test("no LLM key: nothing is drafted", async (t) => {
   const { env, DB, calls } = await environment(t, { LLM_API_KEY: "" });
   const report = await runPipeline(env);
