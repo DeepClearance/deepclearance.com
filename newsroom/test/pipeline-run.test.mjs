@@ -97,6 +97,31 @@ test("workers ai drafts without an API key", async (t) => {
   assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM editions").get().n, 1);
 });
 
+test("a Federal Register access page returning HTTP 200 cannot create a draft", async (t) => {
+  const { env, DB, calls } = await environment(t);
+  const url = "https://www.federalregister.gov/documents/example";
+  const accessHtml = "<title>Request Access</title><p>Programmatic access to these sites is limited.</p>";
+  for (const finalUrl of ["https://unblock.federalregister.gov/", url]) {
+    const response = new Response(accessHtml, { headers: { "content-type": "text/html" } });
+    Object.defineProperty(response, "url", { value: finalUrl });
+    strictFetch(t, async (target) => {
+      if (target === "https://feeds.example.gov/sec.rss") {
+        return new Response(`<rss><item><title>Example regulation</title><link>${url}</link></item></rss>`);
+      }
+      if (target === url) return response;
+    });
+    DB.sql.exec("DELETE FROM leads");
+    const report = await runPipeline(env);
+    assert.equal(report.monitor.newLeads, 1);
+    assert.equal(report.draft.drafted, 0);
+    const lead = DB.sql.prepare("SELECT status, reason FROM leads").get();
+    assert.equal(lead.status, "skipped");
+    assert.match(lead.reason, /access page/);
+  }
+  assert.equal(calls.llm, 0);
+  assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM editions").get().n, 0);
+});
+
 test("no LLM key: nothing is drafted", async (t) => {
   const { env, DB, calls } = await environment(t, { LLM_API_KEY: "" });
   const report = await runPipeline(env);

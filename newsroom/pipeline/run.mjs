@@ -63,7 +63,7 @@ export async function draftLeads(env, now) {
     const mark = (status, reason = null) => env.DB.prepare("UPDATE leads SET status = ?, reason = ? WHERE id = ?").bind(status, reason, lead.id).run();
     try {
       const evidence = [await fetchEvidence(lead.url, () => new Date(now))];
-      if (!evidence[0].ok || !evidence[0].text) { await mark("skipped", `source returned ${evidence[0].status}`); continue; }
+      if (!evidence[0].ok || !evidence[0].text) { await mark("skipped", evidence[0].unavailableReason || `source returned ${evidence[0].status}`); continue; }
       const draft = await draftFromEvidence(env, lead, evidence);
       if (!draft) { await mark("skipped", "no LLM configured"); continue; }
       const check = checkDraft(draft, evidence, config);
