@@ -28,3 +28,8 @@ dialog::backdrop { background: #000b; }
 @media (max-width: 650px) {
   #workspace:not([hidden]), fieldset > div > div { grid-template-columns: 1fr; }
 }
+
+#x-draft-dialog { overflow-wrap: anywhere; }
+#x-draft-dialog img { max-width: 100%; height: auto; }
+.x-draft-copy { white-space: pre-wrap; }
+#pipeline-items button { display: block; text-align: left; margin-block: .25rem; }

@@ -6,7 +6,8 @@ import { HARD_MAX_PER_HOUR, loadConfig, postingMode } from "./pipeline/config.mj
 import { runPipeline } from "./pipeline/run.mjs";
 import { gate, killSwitchOn } from "./pipeline/scheduler.mjs";
 import { settingsStore } from "./pipeline/settings.mjs";
-import { xRoute } from "./lib/x-publish.mjs";
+import { checkPost } from "./lib/x-text.mjs";
+import { xPayload, xRoute } from "./lib/x-publish.mjs";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const mediaPattern = /^[a-f0-9]{64}\.(png|jpg|webp)$/;
@@ -151,6 +152,24 @@ async function route(request, env) {
   }
 
   if (pathname === "/api/editor/deploy" && method === "POST") return json(await deployment(env));
+
+  // A separate GET-only route: drafts can never enter the approval or publishing path.
+  const draftPreview = pathname.match(/^\/api\/editor\/x-draft-preview\/([^/]+)$/);
+  if (draftPreview && method === "GET" && draftPreview[1].length <= 100 && slugPattern.test(draftPreview[1])) {
+    const slug = draftPreview[1];
+    const edition = await env.DB.prepare(
+      "SELECT revision, content, published FROM editions WHERE slug = ? ORDER BY revision DESC LIMIT 1",
+    ).bind(slug).first();
+    if (!edition) return json({ error: "Save the Dispatch before previewing its X post." }, 404);
+    const article = JSON.parse(edition.content);
+    const { url, text } = xPayload(slug, article);
+    const check = checkPost(text);
+    return json({
+      revision: edition.revision, published: Boolean(edition.published), url, text,
+      length: check.length, maxLength: check.max, image: article.image || null,
+      sources: (article.sources || []).filter(source => webUrl(source.url)),
+    });
+  }
 
   const distribution = pathname.match(/^\/api\/editor\/x\/([^/]+)$/);
   if (distribution && slugPattern.test(distribution[1]) && ["GET", "POST"].includes(method)) {

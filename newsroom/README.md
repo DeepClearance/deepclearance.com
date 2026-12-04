@@ -56,6 +56,8 @@ Create a Cloudflare Access self-hosted application for the Worker's hostname, al
 
 `npm test` (Node 22.5 or newer for `node:sqlite`). Every X, Access and network call is mocked; the tests fail on any unexpected request.
 
+Before publishing, open a saved Dispatch and choose **Preview saved X draft**. It shows the saved revision, final X text, planned destination, attached card and alt text (or a no-image notice), and source links for editorial review. This preview performs no approval or publication. Save edits before reviewing them.
+
 Publish the Dispatch on the website with its X copy (without the canonical URL). The editor counts X weighted length, with the link counted as 23 characters, against the 280 limit. A card is optional; with one, alt text is required. Once Pages deploys that edition, choose **Review X post** and approve or reject the exact preview. The decision is written to the ledger before anything is sent. The newsroom checks the live edition and intended X account, attaches the card and alt text, and records the confirmed post ID.
 
 One active send is permitted across the newsroom to serialize credential rotation. A definite failure can be reviewed and retried. A timeout, ambiguous response, or interrupted Worker can leave an uncertain or sending record. Pause publishing and verify the account before recovery. If a post exists, reconcile the record to `posted` with its ID. Mark it `failed` only when the operator has verified that X did not publish the post. Never clear a sending record while a request may still be active.

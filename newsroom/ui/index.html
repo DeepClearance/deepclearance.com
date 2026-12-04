@@ -46,6 +46,7 @@
       <label>X copy<textarea name="xCopy" rows="4" maxlength="3000"></textarea></label>
       <div class="actions">
         <button type="button" id="preview">Preview</button>
+        <button type="button" id="preview-x-draft">Preview saved X draft</button>
         <button type="button" id="review-x">Review X post</button>
         <button type="submit">Save draft</button>
         <button type="submit" id="publish">Publish to website</button>
@@ -55,6 +56,22 @@
   <dialog id="preview-dialog">
     <form method="dialog"><button>Close preview</button></form>
     <article id="preview-content"></article>
+  </dialog>
+  <dialog id="x-draft-dialog">
+    <form method="dialog"><button>Close</button></form>
+    <h2>Private X preview</h2>
+    <p id="x-draft-revision"></p>
+    <h3>Post text</h3>
+    <p id="x-draft-copy" class="x-draft-copy"></p>
+    <p id="x-draft-length"></p>
+    <h3>Destination link</h3>
+    <p id="x-draft-url"></p>
+    <h3>Image</h3>
+    <p id="x-draft-image-status"></p>
+    <img id="x-draft-image" alt="" hidden>
+    <h3>Sources for review</h3>
+    <p>These sources are not automatically appended to the X post.</p>
+    <ul id="x-draft-sources"></ul>
   </dialog>
   <dialog id="x-dialog">
     <form method="dialog"><button>Close</button></form>
