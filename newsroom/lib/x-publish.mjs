@@ -45,14 +45,18 @@ function result(row) {
   return { status: row?.status || "ready", postUrl: row?.post_id ? `https://x.com/i/web/status/${row.post_id}` : null };
 }
 
+export function xPayload(slug, article) {
+  const url = `${site}/dispatches/${slug}/`;
+  return { url, text: composePost(article.xCopy, url) };
+}
+
 export async function latestPublished(env, slug) {
   const published = await env.DB.prepare(
     "SELECT revision, content FROM editions WHERE slug = ? AND published = 1 ORDER BY revision DESC LIMIT 1",
   ).bind(slug).first();
   if (!published) return null;
   const article = JSON.parse(published.content);
-  const url = `${site}/dispatches/${slug}/`;
-  return { revision: published.revision, article, url, text: composePost(article.xCopy, url) };
+  return { revision: published.revision, article, ...xPayload(slug, article) };
 }
 
 export async function editionIsLive(url, revision) {

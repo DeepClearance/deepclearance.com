@@ -6,6 +6,7 @@ let revision = 0;
 let image;
 let lockedSlug;
 let busy = false;
+let stories = new Map();
 
 async function request(path, options = {}) {
   const { headers, ...init } = options;
@@ -79,7 +80,12 @@ async function refreshPipeline() {
     await refreshPipeline();
   });
   $("pipeline-items").replaceChildren(...state.items.slice(0, 30).map((item) => {
-    const line = document.createElement("p");
+    const story = stories.get(item.slug);
+    const line = document.createElement(story ? "button" : "p");
+    if (story) {
+      line.type = "button";
+      line.onclick = () => { if (!busy) load(story); };
+    }
     const reasons = JSON.parse(item.reasons || "[]");
     line.textContent = `${item.slug} · ${item.status}${reasons.length ? ` · ${reasons.join(" ")}` : ""}`;
     return line;
@@ -88,6 +94,7 @@ async function refreshPipeline() {
 
 async function refresh() {
   const records = await (await request("dispatches")).json();
+  stories = new Map(records.map(story => [story.slug, story]));
   $("stories").replaceChildren(...records.map(story => {
     const button = document.createElement("button");
     button.textContent = `${story.title || story.slug} · ${story.published ? "Published" : "Draft"}`;
@@ -212,6 +219,53 @@ $("ledger").onclick = () => action(async () => {
 });
 $("quality").onclick = () => action(async () => {
   download("deep-clearance-quality.json", await (await request("quality")).blob());
+});
+
+$("preview-x-draft").onclick = () => action(async () => {
+  if (!lockedSlug) throw new Error("Save the Dispatch before previewing its X post.");
+  const preview = await (await request(`x-draft-preview/${encodeURIComponent(lockedSlug)}`)).json();
+  const dialog = $("x-draft-dialog");
+  $("x-draft-revision").textContent = `Saved revision ${preview.revision}. Unsaved edits are not shown. This cannot publish.`;
+  $("x-draft-copy").textContent = preview.text || "No X copy saved.";
+  $("x-draft-length").textContent = `${preview.length} of ${preview.maxLength} weighted characters`
+    + (preview.length > preview.maxLength ? " · Too long for X" : "");
+  $("x-draft-url").textContent = `${preview.url} ${preview.published ? "(check site deployment before posting)" : "(planned destination for this draft)"}`;
+  const sources = preview.sources.map(({ title, url }) => {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = url;
+    a.textContent = title ? `${title} · ${url}` : url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    li.append(a);
+    return li;
+  });
+  if (!sources.length) {
+    const li = document.createElement("li");
+    li.textContent = "No source links saved.";
+    sources.push(li);
+  }
+  $("x-draft-sources").replaceChildren(...sources);
+  const card = $("x-draft-image");
+  const cardStatus = $("x-draft-image-status");
+  card.hidden = true;
+  card.removeAttribute("src");
+  card.alt = "";
+  cardStatus.textContent = "No image attached. X may show its own preview of the article link.";
+  if (preview.image) {
+    try {
+      const blob = await (await request(`media/${preview.image.key}`)).blob();
+      const src = URL.createObjectURL(blob);
+      card.src = src;
+      card.alt = preview.image.alt || "";
+      card.hidden = false;
+      cardStatus.textContent = preview.image.alt ? `Alt text: ${preview.image.alt}` : "Image attached, but alt text is missing.";
+      dialog.addEventListener("close", () => URL.revokeObjectURL(src), { once: true });
+    } catch {
+      cardStatus.textContent = "The saved image could not be loaded. Verify the attachment before publishing.";
+    }
+  }
+  dialog.showModal();
 });
 
 $("review-x").onclick = () => action(async () => {

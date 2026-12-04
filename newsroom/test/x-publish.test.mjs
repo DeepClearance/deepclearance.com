@@ -104,3 +104,39 @@ test("over-length posts are refused with the weighted count", async (t) => {
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /285 of 280/);
 });
+
+test("saved draft preview is private, accurate and cannot approve or send", async (t) => {
+  const { env, DB, state, call, copy } = await setup(t, { live: false });
+  const source = { title: "Official notice", url: "https://www.govinfo.gov/example" };
+  const card = { key: "b".repeat(64) + ".png", alt: "Source document" };
+  const insert = DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, ?, 0, ?)");
+  insert.run("first-dispatch", 2, JSON.stringify({ xCopy: copy, image: card, sources: [source] }));
+  insert.run("draft-only", 1, JSON.stringify({ xCopy: copy, sources: [source, { url: "javascript:alert(1)" }] }));
+  const preview = (slug, { key, method = "GET" } = {}) => worker.fetch(new Request(
+    "https://newsroom.example/api/editor/x-draft-preview/" + slug,
+    { method, headers: key ? { authorization: `Bearer ${key}` } : {} },
+  ), env);
+  assert.equal((await preview("draft-only")).status, 401);
+  assert.equal((await preview("draft-only", { key: "maya-key", method: "POST" })).status, 404);
+  assert.equal((await preview("no-story", { key: "maya-key" })).status, 404);
+  const response = await preview("draft-only", { key: "maya-key" });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const draft = await response.json();
+  assert.equal(draft.published, false);
+  assert.equal(draft.url, "https://deepclearance.com/dispatches/draft-only/");
+  assert.equal(draft.text, `${copy}\n\n${draft.url}`);
+  assert.equal(draft.image, null);
+  assert.deepEqual(draft.sources, [source]);
+  assert.equal(draft.canApprove, undefined);
+  const later = await (await preview("first-dispatch", { key: "maya-key" })).json();
+  const live = await (await call("first-dispatch")).json();
+  assert.equal(later.revision, 2);
+  assert.deepEqual(later.image, card);
+  assert.equal(live.revision, 1);
+  assert.equal(live.text, later.text);
+  assert.equal(live.length, later.length);
+  assert.equal((await call("draft-only", { revision: 1, text: draft.text, decision: "approve" })).status, 409);
+  assert.equal(state.sends, 0);
+  assert.deepEqual(state.refresh, []);
+  assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM approvals").get().n, 0);
+});
