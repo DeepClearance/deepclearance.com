@@ -199,9 +199,10 @@ form.onsubmit = (event) => {
     });
     const saved = await response.json();
     load(saved);
-    $("status").textContent = !publish ? "Draft saved."
+    $("status").textContent = !publish ? saved.cardWarning || "Draft saved."
       : saved.deployment.queued ? "Published in the newsroom. Site update queued."
       : "Published in the newsroom. Use Retry site update to deploy.";
+    if (saved.cardWarning) $("image-status").textContent = saved.cardWarning;
     await refresh();
   });
 };
