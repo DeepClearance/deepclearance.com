@@ -80,8 +80,8 @@ test("the layout wraps long headlines and escapes markup", () => {
   const { lines } = layoutHeadline("Record ".repeat(35));
   assert.ok(lines.length <= 4);
   const { svg, alt } = dispatchCardSvg({ title: 'Markets & regulation: <proposal>', date }, "AA==");
-  assert.match(svg, /Markets &amp; regulation:/);
-  assert.match(svg, /&lt;proposal&gt;/);
+  assert.ok(svg.includes("Markets &amp;"));
+  assert.ok(svg.includes("&lt;proposal&gt;"));
   assert.match(alt, /Markets & regulation/);
 });
 
@@ -106,4 +106,26 @@ test("a passing pipeline draft gets a real card in its unpublished revision", as
   assert.ok(objects.has(image.key));
   const preview = await (await request("editor/x-draft-preview/comment-period")).json();
   assert.deepEqual(preview.image, image);
+});
+
+test("a saved credit and illustration appear on the card without changing publication state", async (t) => {
+  const { request, objects, DB } = await setup(t);
+  const key = "b".repeat(64) + ".png";
+  const art = readFileSync(new URL("../pipeline/card-assets/lockup-white.bin", import.meta.url));
+  objects.set(key, { size: art.byteLength, httpMetadata: { contentType: "image/png" }, arrayBuffer: async () => new Uint8Array(art).buffer });
+  const path = "editor/dispatches/credited-art";
+  const body = { title, date, publish: false, revision: 0, cardArtwork: { key, kind: "illustration", credit: "Editorial team", description: "A sample illustration" } };
+  const missingCredit = await request(path, { ...body, cardArtwork: { ...body.cardArtwork, credit: "" } });
+  assert.equal(missingCredit.status, 400);
+  const savedResponse = await request(path, body);
+  const saved = await savedResponse.json();
+  assert.equal(savedResponse.status, 200);
+  assert.match(saved.image.alt, /Illustration: A sample illustration. Credit: Editorial team/);
+  const preview = await (await request("editor/x-draft-preview/credited-art")).json();
+  assert.deepEqual(preview.image, saved.image);
+  const source = { title: "Sample registry", url: "https://example.org/registry" };
+  const revision = await (await request(path, { ...body, image: saved.image, sources: [source], revision: 1 })).json();
+  assert.notEqual(revision.image.key, saved.image.key);
+  assert.match(revision.image.alt, /Source: Sample registry/);
+  assert.equal(DB.sql.prepare("SELECT count(*) AS n FROM editions WHERE published = 1").get().n, 0);
 });

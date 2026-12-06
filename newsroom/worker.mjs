@@ -4,7 +4,7 @@ import { deployment } from "./lib/deploy.mjs";
 import * as ledger from "./lib/ledger.mjs";
 import { HARD_MAX_PER_HOUR, loadConfig, postingMode } from "./pipeline/config.mjs";
 import { runPipeline } from "./pipeline/run.mjs";
-import { attachGeneratedCard } from "./pipeline/cards.mjs";
+import { attachGeneratedCard, cardInputs } from "./pipeline/cards.mjs";
 import { gate, killSwitchOn } from "./pipeline/scheduler.mjs";
 import { settingsStore } from "./pipeline/settings.mjs";
 import { checkPost } from "./lib/x-text.mjs";
@@ -99,7 +99,7 @@ async function route(request, env) {
          FROM editions e WHERE published = 1 AND revision = (SELECT MAX(p.revision) FROM editions p WHERE p.slug = e.slug AND p.published = 1)`,
     ).all();
     return json(results.map(({ content, revision, published_at: publishedAt, updated_at: updatedAt }) => {
-      const { xCopy, draftXCopy, claims, pipeline, generatedCard, ...article } = JSON.parse(content);
+      const { xCopy, draftXCopy, claims, pipeline, generatedCard, cardArtwork, ...article } = JSON.parse(content);
       return { ...article, revision, publishedAt, updatedAt };
     }));
   }
@@ -185,6 +185,15 @@ async function route(request, env) {
       return json({ error: "Invalid revision or publish state." }, 400);
     }
     const article = normalize(input, entry[1]);
+    if (input.cardArtwork) {
+      const { key, kind, credit, description } = input.cardArtwork;
+      if (typeof key !== "string" || !/^[a-f0-9]{64}\.(png|jpg)$/.test(key)
+        || !["photo", "illustration"].includes(kind) || typeof credit !== "string" || !credit.trim()
+        || typeof description !== "string" || !description.trim()) {
+        return json({ error: "Story artwork needs an image, a photo or illustration label, a credit and an image description." }, 400);
+      }
+      article.cardArtwork = { key, kind, credit: credit.trim().slice(0, 85), description: description.trim().slice(0, 140) };
+    }
     // Pipeline metadata (drafted X copy, claim/evidence table, lead) is kept server-side across edits.
     const previous = await env.DB.prepare("SELECT content FROM editions WHERE slug = ? ORDER BY revision DESC LIMIT 1").bind(entry[1]).first();
     let generated;
@@ -193,7 +202,7 @@ async function route(request, env) {
       Object.assign(article, Object.fromEntries(Object.entries({ draftXCopy, claims, limits, pipeline }).filter(([, v]) => v !== undefined)));
       if (article.image && generatedCard?.key === article.image.key) generated = generatedCard;
     }
-    const needsRefresh = generated && (generated.title !== article.title || generated.date !== article.date);
+    const needsRefresh = generated && generated.inputs !== cardInputs(article);
     let cardWarning = null;
     if (needsRefresh && publish) {
       return json({ error: "Save the updated draft and preview its new card before publishing." }, 400);

@@ -6,7 +6,7 @@ import { renderDispatchCard } from "./card-template.mjs";
 
 const ready = initWasm(wasm);
 
-export async function rasterize(article) {
+export async function rasterize(article, artwork) {
   await ready;
-  return renderDispatchCard(article, { font, lockup, Resvg });
+  return renderDispatchCard(article, { font, lockup, Resvg, artwork });
 }
