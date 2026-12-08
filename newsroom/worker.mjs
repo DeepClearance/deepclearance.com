@@ -7,7 +7,8 @@ import { runPipeline } from "./pipeline/run.mjs";
 import { gate, killSwitchOn } from "./pipeline/scheduler.mjs";
 import { settingsStore } from "./pipeline/settings.mjs";
 import { checkPost } from "./lib/x-text.mjs";
-import { xPayload, xRoute } from "./lib/x-publish.mjs";
+import { xConnection, xPayload, xRoute } from "./lib/x-publish.mjs";
+import { CALLBACK_PATH, connectCallback, startConnect } from "./lib/x-connect.mjs";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const mediaPattern = /^[a-f0-9]{64}\.(png|jpg|webp)$/;
@@ -48,6 +49,12 @@ function normalize(input, slug) {
 async function route(request, env) {
   const { pathname } = new URL(request.url);
   const method = request.method;
+  if (pathname === CALLBACK_PATH && method === "GET") {
+    if (await rateLimited(request, env)) return json({ error: "Too many failed sign-ins. Try again later." }, 429);
+    const response = await connectCallback(request, env);
+    if (response.headers.get("location").includes("x_error=state")) await recordFailure(request, env);
+    return response;
+  }
   if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
   const build = pathname.startsWith("/api/build/");
   if (await rateLimited(request, env)) return json({ error: "Too many failed sign-ins. Try again later." }, 429);
@@ -67,6 +74,10 @@ async function route(request, env) {
     }
     return json(rows);
   }
+  if (pathname === "/api/editor/x-connection" && method === "GET") {
+    return json({ ...(await xConnection(env)), canConnect: canApprove(identity, env), callbackPath: CALLBACK_PATH });
+  }
+  if (pathname === "/api/editor/x-connect" && method === "POST") return startConnect(request, env, identity);
   if (pathname === "/api/editor/quality" && method === "GET") return json(await ledger.quality(env));
 
   if (pathname === "/api/editor/pipeline" && method === "GET") {

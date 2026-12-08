@@ -92,6 +92,46 @@ async function refreshPipeline() {
   }));
 }
 
+// Outcome of Connect X, set by the newsroom callback as a fixed code (never text from X).
+const connectOutcomes = {
+  connected: "X connected. Nothing was posted; posts still need approval.",
+  state: "X connection failed: the sign-in link was invalid or already used. Choose Connect X again.",
+  expired: "X connection expired. Choose Connect X again and finish within 10 minutes.",
+  browser: "X connection failed: finish Connect X in the same browser that started it.",
+  denied: "X connection cancelled on X.",
+  busy: "An X post is sending. Try Connect X again when it finishes.",
+  exchange: "X did not accept the authorization. Check the X app's callback URL and try again.",
+  offline: "X returned no refresh token. The X app must allow offline.access.",
+  account: "X did not confirm which account was authorized. Try again.",
+  "wrong-account": "That X account is not Deep Clearance (X_ACCOUNT_ID). The existing connection was kept.",
+};
+let connectNotice = "";
+if (globalThis.location?.search) {
+  const params = new URLSearchParams(location.search);
+  const outcome = params.get("x") || params.get("x_error");
+  if (outcome) {
+    connectNotice = connectOutcomes[outcome] || "X connection failed.";
+    $("status").textContent = connectNotice + " Sign in to continue.";
+    history.replaceState(null, "", location.pathname);
+  }
+}
+
+async function refreshConnection() {
+  const x = await (await request("x-connection")).json();
+  const who = x.username ? `@${x.username} (${x.accountId})` : x.accountId ? `account ${x.accountId}` : "";
+  $("x-connection").textContent = !x.clientReady ? "Not connected: the X app credentials are not set on the Worker."
+    : x.connected ? `Connected${who ? ` as ${who}` : ""}${x.source === "legacy-seed" ? " (legacy secret; reconnect from here to move it into the newsroom)" : ""}`
+      + (x.connectedBy ? ` · by ${x.connectedBy} ${new Date(x.connectedAt).toLocaleString()}` : "")
+    : "Not connected.";
+  $("connect-x").hidden = !(x.clientReady && x.canConnect);
+  $("connect-x").textContent = x.connected ? "Reconnect X" : "Connect X";
+}
+
+$("connect-x").onclick = () => action(async () => {
+  const { authorizeUrl } = await (await request("x-connect", { method: "POST" })).json();
+  location.assign(authorizeUrl);
+});
+
 async function refresh() {
   const records = await (await request("dispatches")).json();
   stories = new Map(records.map(story => [story.slug, story]));
@@ -128,10 +168,13 @@ $("login").onsubmit = (event) => {
     $("whoami").textContent = `Signed in as ${me.user} (${me.method})`;
     await refresh();
     await refreshPipeline();
+    await refreshConnection();
     $("key").value = "";
     $("login").hidden = true;
     $("workspace").hidden = false;
     load();
+    $("status").textContent = connectNotice;
+    connectNotice = "";
   });
 };
 

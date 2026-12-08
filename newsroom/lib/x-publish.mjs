@@ -7,36 +7,58 @@ const site = "https://deepclearance.com";
 const api = "https://api.x.com/2";
 const TOKEN_LABEL = "x_token:1";
 
-async function fetchX(path, options) {
+export async function fetchX(path, options) {
   return fetch(api + path, { ...options, signal: AbortSignal.timeout(15000), redirect: "error" });
 }
 
-export function xConfigured(env) {
-  return Boolean(env.X_CLIENT_ID && env.X_CLIENT_SECRET && env.X_REFRESH_TOKEN && env.X_ACCOUNT_ID && env.X_TOKEN_KEY);
+export const clientAuth = (env) => "Basic " + btoa(env.X_CLIENT_ID + ":" + env.X_CLIENT_SECRET);
+
+export async function storeRefreshToken(env, refreshToken) {
+  const sealed = await seal(env.X_TOKEN_KEY, refreshToken, TOKEN_LABEL);
+  await env.DB.prepare(
+    "INSERT INTO x_token (id, iv, ciphertext) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET iv = excluded.iv, ciphertext = excluded.ciphertext, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+  ).bind(sealed.iv, sealed.ciphertext).run();
+}
+
+// The X connection as the editor may see it: never a token. Connected means the app credentials are
+// set, a refresh token exists (sealed in D1 from Connect X, or the legacy X_REFRESH_TOKEN seed), and
+// the account to post as is known (X_ACCOUNT_ID pins it; otherwise the account recorded by Connect X).
+export async function xConnection(env) {
+  const clientReady = Boolean(env.X_CLIENT_ID && env.X_CLIENT_SECRET && env.X_TOKEN_KEY);
+  const sealed = await env.DB.prepare("SELECT 1 FROM x_token WHERE id = 1").first();
+  const row = await env.DB.prepare("SELECT account_id, username, connected_by, connected_at FROM x_connection WHERE id = 1").first();
+  const source = sealed ? "newsroom" : env.X_REFRESH_TOKEN ? "legacy-seed" : null;
+  const accountId = env.X_ACCOUNT_ID || row?.account_id || null;
+  return {
+    clientReady, connected: Boolean(clientReady && source && accountId), source, accountId,
+    accountPinned: Boolean(env.X_ACCOUNT_ID), username: row && row.account_id === accountId ? row.username : null,
+    connectedBy: row?.connected_by || null, connectedAt: row?.connected_at || null,
+  };
+}
+
+export async function xConfigured(env) {
+  return (await xConnection(env)).connected;
 }
 
 // X refresh tokens are single-use: every refresh returns a new one, which must be stored before the
 // next call. The current token is kept sealed in D1 (strongly consistent, unlike KV) under X_TOKEN_KEY.
-// X_REFRESH_TOKEN (Worker secret) is only the seed used until the first rotation.
+// Connect X in the editor writes the first one; X_REFRESH_TOKEN is only a legacy seed for deployments
+// that were authorized before Connect X existed, used until the first rotation.
 async function credentials(env) {
   const stored = await env.DB.prepare("SELECT iv, ciphertext FROM x_token WHERE id = 1").first();
   const refreshToken = stored ? await unseal(env.X_TOKEN_KEY, stored, TOKEN_LABEL) : env.X_REFRESH_TOKEN;
+  if (!refreshToken) throw new Error("X is not connected. Use Connect X in the newsroom.");
   const response = await fetchX("/oauth2/token", {
     method: "POST",
     headers: {
-      authorization: "Basic " + btoa(env.X_CLIENT_ID + ":" + env.X_CLIENT_SECRET),
+      authorization: clientAuth(env),
       "content-type": "application/x-www-form-urlencoded",
     },
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
   });
   if (!response.ok) throw new Error("X authorization failed. Check the newsroom X connection.");
   const tokens = await response.json();
-  if (tokens.refresh_token) {
-    const sealed = await seal(env.X_TOKEN_KEY, tokens.refresh_token, TOKEN_LABEL);
-    await env.DB.prepare(
-      "INSERT INTO x_token (id, iv, ciphertext) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET iv = excluded.iv, ciphertext = excluded.ciphertext, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
-    ).bind(sealed.iv, sealed.ciphertext).run();
-  }
+  if (tokens.refresh_token) await storeRefreshToken(env, tokens.refresh_token);
   if (!tokens.access_token) throw new Error("X did not return a user access token.");
   return tokens.access_token;
 }
@@ -78,10 +100,12 @@ export async function sendPost(env, { slug, revision, text, image }) {
 
   let submitted = false;
   try {
+    const { accountId } = await xConnection(env);
+    if (!accountId) throw new Error("X is not connected. Use Connect X in the newsroom.");
     const accessToken = await credentials(env);
     const headers = { authorization: `Bearer ${accessToken}` };
     const who = await fetchX("/users/me", { headers });
-    if (!who.ok || (await who.json()).data?.id !== env.X_ACCOUNT_ID) throw new Error("The authorized X account does not match Deep Clearance.");
+    if (!who.ok || (await who.json()).data?.id !== accountId) throw new Error("The authorized X account does not match Deep Clearance.");
     const jsonHeaders = { ...headers, "content-type": "application/json" };
     let mediaIds = [];
     if (image?.key) {
@@ -128,7 +152,7 @@ export async function xRoute(request, env, slug, json, identity, gate = async ()
   const status = await getStatus();
   const check = checkPost(text);
   if (request.method === "GET") {
-    return json({ ...result(status), configured: xConfigured(env), text, length: check.length, maxLength: check.max,
+    return json({ ...result(status), configured: await xConfigured(env), text, length: check.length, maxLength: check.max,
       image: article.image, revision, canApprove: canApprove(identity, env) });
   }
 
@@ -145,7 +169,7 @@ export async function xRoute(request, env, slug, json, identity, gate = async ()
     return json({ ...result(status), decision: "rejected", ref });
   }
   if (body.decision !== "approve") return json({ error: "Decision must be approve or reject." }, 400);
-  if (!xConfigured(env)) return json({ error: "The newsroom X connection has not been configured." }, 409);
+  if (!(await xConfigured(env))) return json({ error: "X is not connected. Use Connect X in the newsroom." }, 409);
   if (!check.ok) return json({ error: `The X post is ${check.length} of ${check.max} weighted characters (links count as 23). Shorten the X copy and publish that edition.` }, 400);
   if (article.image && !article.image.alt) return json({ error: "The card needs alt text." }, 400);
   if (status && status.status !== "failed") {

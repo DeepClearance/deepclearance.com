@@ -28,21 +28,34 @@ Open the same dispatch, add a dated correction, and publish. The URL stays the s
 
 ## Direct X publishing
 
-Create a confidential OAuth 2.0 app in the [X Developer Console](https://developer.x.com/). Authorize the Deep Clearance account with authorization-code PKCE and scopes `tweet.read tweet.write users.read media.write offline.access`, using a redirect URI registered to the operator doing the authorization. Exchange the code for tokens and use the returned refresh token as the initial secret. Set these Worker secrets before deploying the new Worker:
+The newsroom connects to X itself with OAuth 2.0 authorization code and PKCE (S256), the same flow as Pagehive: authorize at `https://x.com/i/oauth2/authorize`, token at `https://api.x.com/2/oauth2/token` with HTTP Basic client authentication, scopes `tweet.read tweet.write users.read media.write offline.access`. No third-party posting app is involved.
 
-- `X_CLIENT_ID` and `X_CLIENT_SECRET` from the same app
-- `X_REFRESH_TOKEN` from that account authorization
-- `X_ACCOUNT_ID`, the numeric ID returned by X's authenticated `GET /2/users/me`
+Use the existing Deep Clearance X developer app; do not create a new one. In its User authentication settings (OAuth 2.0, confidential client, Read and write), add the newsroom callback as a redirect URI:
+
+```
+https://<newsroom origin>/oauth/x/callback
+```
+
+The newsroom builds the redirect URI from the origin the editor is opened on plus `/oauth/x/callback`, so register the exact origin editors use (for the current Worker, `https://deep-clearance-newsroom.securesovereigns.workers.dev/oauth/x/callback`). Then set these Worker secrets:
+
+- `X_CLIENT_ID` and `X_CLIENT_SECRET` from that app
 - `X_TOKEN_KEY`, 32 random bytes, base64 (`openssl rand -base64 32`)
+- `X_ACCOUNT_ID` (recommended), the numeric ID of the Deep Clearance account. It pins the connection: Connect X refuses any other account and keeps the existing connection.
 
-Set `X_APPROVERS` to the people who may approve X posts (Access emails or `EDITOR_TOKENS` names). The shared `EDITOR_TOKEN`, if kept, can never approve.
+Set `X_APPROVERS` to the people who may approve X posts and connect X (Access emails or `EDITOR_TOKENS` names). The shared `EDITOR_TOKEN`, if kept, can never approve or connect.
+
+Re-apply `x-schema.sql` before deploying this version (`npx wrangler d1 execute deep-clearance-newsroom --remote --file=x-schema.sql`); it only creates missing tables (`x_oauth_state`, `x_connection`).
+
+**Connect X.** Sign in to the newsroom as a named approver, choose **Connect X** under X account, and authorize the Deep Clearance account on X. X returns to `/oauth/x/callback`; the newsroom checks the single-use state (10-minute expiry, bound to the approver and their browser), exchanges the code, confirms the account with `GET /2/users/me`, seals the refresh token in D1 and shows **Connected as @account**. Connecting never posts, approves or schedules anything, and does not change the posting mode. Errors are shown in the editor.
 
 **Where the refresh token lives.** X refresh tokens are single-use: each refresh returns a new one that must be saved before the next call. Options considered:
 - Worker secret only: cannot be rewritten by the Worker itself without a Cloudflare API token that can edit Workers, which would give the editor host far more power than it needs, and each secret update redeploys the Worker.
 - Workers KV: eventually consistent, so two isolates can read a stale, already-used token and break the connection.
-- **D1, sealed (chosen):** strongly consistent like the rest of the newsroom, rotation is a single upsert, and the value is AES-256-GCM encrypted under the Worker secret `X_TOKEN_KEY`, so D1 rows and SQL exports never contain the token. Losing `X_TOKEN_KEY` only means re-authorizing; leaking a D1 export without the key reveals nothing.
+- **D1, sealed (chosen):** strongly consistent like the rest of the newsroom, rotation is a single upsert, and the value is AES-256-GCM encrypted under the Worker secret `X_TOKEN_KEY`, so D1 rows and SQL exports never contain the token. Losing `X_TOKEN_KEY` only means connecting again; leaking a D1 export without the key reveals nothing.
 
-To reauthorize, pause X publishing, replace `X_REFRESH_TOKEN`, run `DELETE FROM x_token` on the database, then resume.
+To reconnect (new account authorization, revoked access, or a lost `X_TOKEN_KEY`), choose **Reconnect X**. It is refused while a post is sending.
+
+Legacy: a deployment authorized before Connect X existed may still have an `X_REFRESH_TOKEN` secret. It is used only as a seed until the first rotation or the first Connect X, and the editor labels it as a legacy secret. After connecting from the newsroom it can be deleted (`npx wrangler secret delete X_REFRESH_TOKEN`).
 
 ## Approval ledger
 
