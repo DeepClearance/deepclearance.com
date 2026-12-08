@@ -4,6 +4,7 @@ const fields = form.elements;
 let token;
 let revision = 0;
 let image;
+let storyArt;
 let lockedSlug;
 let busy = false;
 let stories = new Map();
@@ -48,6 +49,11 @@ function load(story = {}) {
   revision = story.revision || 0;
   lockedSlug = story.slug;
   image = story.image || null;
+  storyArt = story.cardArtwork || null;
+  fields.storyArtKind.value = storyArt?.kind || "photo";
+  fields.storyArtCredit.value = storyArt?.credit || "";
+  fields.storyArtDescription.value = storyArt?.description || "";
+  $("story-art-status").textContent = storyArt ? "Story artwork attached." : "No artwork. The card uses the standard editorial artwork.";
   fields.slug.readOnly = Boolean(lockedSlug);
   for (const name of ["slug", "title", "summary", "date", "xCopy"]) fields[name].value = story[name] || "";
   fields.article.value = story.paragraphs?.join("\n\n") || "";
@@ -112,6 +118,8 @@ function article() {
     xCopy: fields.xCopy.value, paragraphs: fields.article.value.split(/\n\s*\n/).filter(Boolean),
     sources: readRows("sources"), updates: readRows("updates"),
     image: image ? { key: image.key, alt: fields.alt.value } : null,
+    cardArtwork: storyArt ? { key: storyArt.key, kind: fields.storyArtKind.value,
+      credit: fields.storyArtCredit.value, description: fields.storyArtDescription.value } : null,
   };
 }
 
@@ -140,6 +148,14 @@ $("login").onsubmit = (event) => {
 
 $("logout").onclick = () => { if (!busy) location.reload(); };
 $("new").onclick = () => { if (!busy) load(); };
+$("clear-story-art").onclick = () => {
+  if (busy) return;
+  storyArt = null;
+  fields.storyArt.value = "";
+  fields.storyArtCredit.value = "";
+  fields.storyArtDescription.value = "";
+  $("story-art-status").textContent = "Story artwork will be removed when you save the draft.";
+};
 $("add-source").onclick = () => row("sources", sourceFields);
 $("add-update").onclick = () => row("updates", updateFields);
 $("deploy").onclick = () => action(async () => {
@@ -188,6 +204,25 @@ form.onsubmit = (event) => {
   event.preventDefault();
   const publish = event.submitter?.id === "publish";
   action(async () => {
+    const artFile = fields.storyArt.files[0];
+    if ((artFile || storyArt) && (!fields.storyArtCredit.value.trim() || !fields.storyArtDescription.value.trim())) {
+      $("story-art-status").textContent = "Add a credit and description for the story artwork before saving.";
+      return;
+    }
+    if (artFile) {
+      if (!["image/png", "image/jpeg"].includes(artFile.type) || artFile.size > 2_000_000) {
+        $("story-art-status").textContent = "Use a PNG or JPEG up to 2 MB.";
+        return;
+      }
+      if (publish) {
+        $("story-art-status").textContent = "Save the draft and preview the new artwork before publishing.";
+        return;
+      }
+      storyArt = await (await request("media", {
+        method: "POST", headers: { "content-type": artFile.type }, body: artFile,
+      })).json();
+      fields.storyArt.value = "";
+    }
     const card = fields.card.files[0];
     if (card) {
       image = await (await request("media", {
@@ -202,9 +237,10 @@ form.onsubmit = (event) => {
     });
     const saved = await response.json();
     load(saved);
-    $("status").textContent = !publish ? "Draft saved."
+    $("status").textContent = !publish ? saved.cardWarning || "Draft saved."
       : saved.deployment.queued ? "Published in the newsroom. Site update queued."
       : "Published in the newsroom. Use Retry site update to deploy.";
+    if (saved.cardWarning) $("image-status").textContent = saved.cardWarning;
     await refresh();
   });
 };

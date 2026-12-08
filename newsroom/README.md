@@ -44,6 +44,14 @@ Set `X_APPROVERS` to the people who may approve X posts (Access emails or `EDITO
 
 To reauthorize, pause X publishing, replace `X_REFRESH_TOKEN`, run `DELETE FROM x_token` on the database, then resume.
 
+## Dispatch cards
+
+With `CARD_RENDERER = "dispatch"`, passing pipeline drafts and manually saved drafts with a headline get a branded 1200 × 630 PNG and alt text in the same draft revision. The PNG uses the Dispatch layout with the white lockup, red seam and halftone wave. Its headline and source come from the saved draft. Editors can upload a rights-cleared PNG or JPEG up to 2 MB as story artwork, classify it as a photo or illustration, and provide a visible credit and an accessible description. When no artwork is supplied, the inset is decorative, not a simulated scene or map. The artwork file itself is not included in the published feed. Saving an existing draft without an image adds a card. Changes to the headline, date, source or story artwork refresh auto-generated cards when saved; manual uploads are kept. If generation fails, the draft is still saved with a warning. No card action publishes to the website or X.
+
+Run `npm ci` from the repository root before deploying the Worker, and set `CARD_RENDERER` in the **live** Worker configuration; the example file does not change existing deployments. For rollout, leave queue mode and the X switches unchanged, save one unpublished Dispatch, and verify its PNG and alt text in the private preview. Disable generation with `CARD_RENDERER = "none"`. Previously attached cards stay on their saved revisions.
+
+`pipeline/card-assets/inter-dispatch.bin` is a static bold build of the repository's Inter Latin font (OFL in `public/fonts/inter/LICENSE.txt`); `lockup-white.bin` is the existing white lockup PNG. The files use Wrangler's binary module extension.
+
 ## Approval ledger
 
 Every website publish and every X decision is appended to the `approvals` table (deletes are blocked by a trigger): who (Access email or key name), when (UTC, shown in Paramaribo time), the exact X text and its SHA-256, the revision and the outcome. **Export approval ledger** downloads it as lines in the fleet's `holds.md` APPROVAL format. **Quality report** shows approvals as drafted, approvals after edits and rejections per day, for the first-week review.

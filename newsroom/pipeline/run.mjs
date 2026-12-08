@@ -1,7 +1,7 @@
 import { deployment } from "../lib/deploy.mjs";
 import * as ledger from "../lib/ledger.mjs";
 import { dispatchScheduled, editionIsLive, latestPublished, sendPost } from "../lib/x-publish.mjs";
-import { renderCard } from "./cards.mjs";
+import { attachGeneratedCard } from "./cards.mjs";
 import { isPrimaryUrl, loadConfig, postingMode } from "./config.mjs";
 import { storeLead } from "./dedup.mjs";
 import { draftFromEvidence } from "./draft.mjs";
@@ -76,10 +76,11 @@ export async function draftLeads(env, now) {
         claims: check.claims, limits: String(draft.limits || "").slice(0, 2000), image: null,
         pipeline: { leadId: lead.id, leadUrl: lead.url, via: lead.via, sourceId: lead.source_id, draftedAt: new Date(now).toISOString(), model: `${env.LLM_PROVIDER}:${env.LLM_MODEL}` },
       };
-      if (check.ok) article.image = await renderCard(env, { article, claims: check.claims });
+      const cardWarning = check.ok ? await attachGeneratedCard(env, article) : null;
+      const reasons = cardWarning ? [...check.reasons, cardWarning] : check.reasons;
       const stamp = new Date(now).toISOString();
       await env.DB.prepare("INSERT INTO pipeline_items (slug, lead_id, status, reasons, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(slug, lead.id, check.ok ? "drafted" : "blocked", JSON.stringify(check.reasons), JSON.stringify(article), stamp, stamp).run();
+        .bind(slug, lead.id, check.ok ? "drafted" : "blocked", JSON.stringify(reasons), JSON.stringify(article), stamp, stamp).run();
       if (check.ok) {
         await env.DB.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, 1, 0, ?)").bind(slug, JSON.stringify(article)).run();
         await mark("drafted");

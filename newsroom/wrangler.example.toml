@@ -36,8 +36,9 @@ POSTING_MODE = "queue"
 AUTO_POSTING_ENABLED = "false"
 # Emergency stop for all X sends ("on" stops posting; the editor also has a stop button).
 POSTING_KILL_SWITCH = "off"
-# Card rendering: "none" (default) or "stub". Card method is still open.
-CARD_RENDERER = "none"
+# Render and attach a branded headline PNG when drafts are created or saved.
+# Set "none" to disable rendering without changing publishing mode.
+CARD_RENDERER = "dispatch"
 # Drafting model: "workers-ai" | "openai" | "xai" | "anthropic" | "openai-compatible".
 # workers-ai uses the AI binding below and does not use LLM_API_KEY. Empty = nothing is drafted.
 LLM_PROVIDER = ""
