@@ -52,8 +52,11 @@ LLM_BASE_URL = ""
 # EDITOR_TOKEN    optional legacy shared key; can edit, can never approve X posts
 # BUILD_TOKEN     key the GitHub Pages build uses to read published editions
 # GITHUB_PUBLISH_TOKEN  fine-grained token, Actions: write on DeepClearance/deepclearance.com only
-# X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN, X_ACCOUNT_ID  Deep Clearance X app + account
+# X_CLIENT_ID, X_CLIENT_SECRET  the existing Deep Clearance X app (OAuth 2.0). Register
+#                 https://<newsroom origin>/oauth/x/callback as its redirect URI, then use Connect X in the editor.
+# X_ACCOUNT_ID    numeric Deep Clearance account ID; pins Connect X to that account (recommended)
 # X_TOKEN_KEY     32 random bytes, base64; seals the rotating X refresh token in D1
+# X_REFRESH_TOKEN legacy seed only, for deployments authorized before Connect X; not needed otherwise
 # X_BEARER_TOKEN  app-only bearer token of the same X app, read-only, for lead accounts (optional)
 # LLM_API_KEY     drafting model key for openai, xai, anthropic, and openai-compatible. Not used by workers-ai.
 

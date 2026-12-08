@@ -48,3 +48,32 @@ CREATE TABLE IF NOT EXISTS auth_failures (
   failures INTEGER NOT NULL,
   PRIMARY KEY (ip, bucket)
 );
+
+-- Connect X (OAuth 2.0 PKCE from the editor). Pending authorizations: single-use, 10-minute expiry,
+-- keyed by the SHA-256 of the state, bound to the editor and their browser. The PKCE verifier is sealed.
+CREATE TABLE IF NOT EXISTS x_oauth_state (
+  state_hash TEXT PRIMARY KEY,
+  verifier_iv TEXT NOT NULL,
+  verifier_ciphertext TEXT NOT NULL,
+  browser_hash TEXT NOT NULL,
+  editor TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+-- The X account Connect X authorized, and who connected it. No tokens.
+CREATE TABLE IF NOT EXISTS x_connection (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  account_id TEXT NOT NULL,
+  username TEXT,
+  connected_by TEXT NOT NULL,
+  connected_at TEXT NOT NULL
+);
+
+-- Editor sessions (HttpOnly cookie after sign-in). Only the SHA-256 of the cookie value is stored.
+CREATE TABLE IF NOT EXISTS editor_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user TEXT NOT NULL,
+  method TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);

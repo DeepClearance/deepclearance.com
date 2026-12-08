@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { dispatchScheduled } from "../lib/x-publish.mjs";
 import worker from "../worker.mjs";
 import { d1, sha256, strictFetch, tokenKey } from "./helpers.mjs";
 
@@ -83,12 +84,15 @@ test("the shared key and unlisted editors cannot approve; rejections are recorde
   assert.equal(DB.sql.prepare("SELECT decision FROM approvals").get().decision, "rejected");
 });
 
-test("ambiguous timeouts block retries until reconciled, and unlive editions are refused", async (t) => {
-  const { state, call } = await setup(t, { live: false, fail: true });
+test("approvals before the page is live are scheduled, and ambiguous timeouts block retries until reconciled", async (t) => {
+  const { env, state, call } = await setup(t, { live: false, fail: true });
   const text = (await (await call("second-dispatch")).json()).text;
-  assert.equal((await call("second-dispatch", { revision: 1, text, decision: "approve" })).status, 409);
+  const approved = await call("second-dispatch", { revision: 1, text, decision: "approve" });
+  assert.equal(approved.status, 200);
+  assert.equal((await approved.json()).status, "scheduled");
+  assert.equal(state.sends, 0);
   state.live = true;
-  assert.equal((await call("second-dispatch", { revision: 1, text, decision: "approve" })).status, 502);
+  assert.deepEqual(await dispatchScheduled(env, async () => null), { slug: "second-dispatch", status: "uncertain" });
   assert.equal((await (await call("second-dispatch")).json()).status, "uncertain");
   assert.equal((await call("second-dispatch", { revision: 1, text, decision: "approve" })).status, 409);
   assert.equal(state.sends, 1);
@@ -129,13 +133,16 @@ test("saved draft preview is private, accurate and cannot approve or send", asyn
   assert.deepEqual(draft.sources, [source]);
   assert.equal(draft.canApprove, undefined);
   const later = await (await preview("first-dispatch", { key: "maya-key" })).json();
-  const live = await (await call("first-dispatch")).json();
+  const review = await (await call("first-dispatch")).json();
   assert.equal(later.revision, 2);
   assert.deepEqual(later.image, card);
-  assert.equal(live.revision, 1);
-  assert.equal(live.text, later.text);
-  assert.equal(live.length, later.length);
-  assert.equal((await call("draft-only", { revision: 1, text: draft.text, decision: "approve" })).status, 409);
+  assert.equal(review.revision, 2, "Review X post covers the newest saved revision");
+  assert.equal(review.published, false);
+  assert.equal(review.text, later.text);
+  assert.equal(review.length, later.length);
+  const incomplete = await call("draft-only", { revision: 1, text: draft.text, decision: "approve" });
+  assert.equal(incomplete.status, 400, "a draft without headline, summary or article cannot be published by approval");
+  assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM editions WHERE slug = 'draft-only'").get().n, 1);
   assert.equal(state.sends, 0);
   assert.deepEqual(state.refresh, []);
   assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM approvals").get().n, 0);

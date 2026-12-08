@@ -5,7 +5,14 @@ import vm from "node:vm";
 
 const script = readFileSync(new URL("../ui/editor.js", import.meta.url), "utf8");
 
-function editor(fetch) {
+function editor(userFetch) {
+  const fetch = (url, options) => {
+    const u = String(url);
+    if (u.includes("/api/editor/whoami") || u.includes("/api/editor/session")) {
+      return Promise.reject(new Error("signed out"));
+    }
+    return userFetch(url, options);
+  };
   const elements = new Map();
   const element = () => ({
     elements: {}, opened: false, textContent: "",
@@ -21,11 +28,18 @@ function editor(fetch) {
     fetch,
   });
   vm.runInContext(script, ctx);
-  return { get, select: () => vm.runInContext('lockedSlug = "saved-draft"', ctx) };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  return {
+    get,
+    select: () => vm.runInContext('lockedSlug = "saved-draft"', ctx),
+    settle,
+  };
 }
 
 test("an unsaved draft explains why X preview cannot open next to the controls", async () => {
-  const { get } = editor(() => assert.fail("must not fetch an unsaved draft"));
+  const { get, settle } = editor(() => assert.fail("must not fetch an unsaved draft"));
+  await settle();
+  await settle();
   await get("preview-x-draft").onclick();
   assert.match(get("x-preview-feedback").textContent, /Save the Dispatch/);
   assert.equal(get("x-draft-dialog").opened, false);
@@ -33,11 +47,13 @@ test("an unsaved draft explains why X preview cannot open next to the controls",
 
 test("a saved draft shows loading, then opens the private preview without a write", async () => {
   let finish;
-  const { get, select } = editor((url, options) => {
+  const { get, select, settle } = editor((url, options) => {
     assert.equal(url, "/api/editor/x-draft-preview/saved-draft");
     assert.equal(options.method, undefined);
     return new Promise(resolve => { finish = resolve; });
   });
+  await settle();
+  await settle();
   select();
   const result = get("preview-x-draft").onclick();
   assert.match(get("x-preview-feedback").textContent, /Loading/);
@@ -52,11 +68,13 @@ test("a saved draft shows loading, then opens the private preview without a writ
 });
 
 test("the live-review rejection is visible near the X buttons", async () => {
-  const { get, select } = editor(async () => ({
-    ok: false, json: async () => ({ error: "Publish this Dispatch to the website first." }),
+  const { get, select, settle } = editor(async () => ({
+    ok: false, json: async () => ({ error: "Save the Dispatch before reviewing its X post." }),
   }));
+  await settle();
+  await settle();
   select();
   await get("review-x").onclick();
-  assert.match(get("x-preview-feedback").textContent, /Publish this Dispatch/);
+  assert.match(get("x-preview-feedback").textContent, /Save the Dispatch/);
   assert.equal(get("x-dialog").opened, false);
 });
