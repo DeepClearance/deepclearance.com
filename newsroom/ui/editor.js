@@ -58,6 +58,9 @@ function load(story = {}) {
   (story.sources || []).forEach(source => row("sources", sourceFields, source));
   (story.updates || []).forEach(update => row("updates", updateFields, update));
   renderEvidence(story.claims);
+  $("x-preview-feedback").textContent = lockedSlug
+    ? "Preview shows the saved draft. Live X review is for website-published editions only."
+    : "Select or save a Dispatch to preview its X post.";
 }
 
 function renderEvidence(claims) {
@@ -221,7 +224,25 @@ $("quality").onclick = () => action(async () => {
   download("deep-clearance-quality.json", await (await request("quality")).blob());
 });
 
-$("preview-x-draft").onclick = () => action(async () => {
+async function xPreviewAction(fn, progress) {
+  const feedback = $("x-preview-feedback");
+  if (busy) {
+    feedback.textContent = "The newsroom is still working. Try again in a moment.";
+    return;
+  }
+  busy = true;
+  feedback.textContent = progress;
+  try {
+    await fn();
+    feedback.textContent = "";
+  } catch (error) {
+    feedback.textContent = error.message || "Couldn't open the X preview. Try again.";
+  } finally {
+    busy = false;
+  }
+}
+
+$("preview-x-draft").onclick = () => xPreviewAction(async () => {
   if (!lockedSlug) throw new Error("Save the Dispatch before previewing its X post.");
   const preview = await (await request(`x-draft-preview/${encodeURIComponent(lockedSlug)}`)).json();
   const dialog = $("x-draft-dialog");
@@ -266,9 +287,9 @@ $("preview-x-draft").onclick = () => action(async () => {
     }
   }
   dialog.showModal();
-});
+}, "Loading the saved X draft…");
 
-$("review-x").onclick = () => action(async () => {
+$("review-x").onclick = () => xPreviewAction(async () => {
   if (!lockedSlug) throw new Error("Publish this Dispatch to the website first.");
   const path = `x/${encodeURIComponent(lockedSlug)}`;
   const review = await (await request(path)).json();
@@ -314,4 +335,4 @@ $("review-x").onclick = () => action(async () => {
   send.onclick = () => decide("approve");
   reject.onclick = () => decide("reject");
   dialog.showModal();
-});
+}, "Loading the live X review…");

@@ -46,11 +46,12 @@
       <label>X copy<textarea name="xCopy" rows="4" maxlength="3000"></textarea></label>
       <div class="actions">
         <button type="button" id="preview">Preview</button>
-        <button type="button" id="preview-x-draft">Preview saved X draft</button>
-        <button type="button" id="review-x">Review X post</button>
+        <button type="button" id="preview-x-draft" aria-describedby="x-preview-feedback">Preview saved X draft</button>
+        <button type="button" id="review-x" aria-describedby="x-preview-feedback">Review live X post</button>
         <button type="submit">Save draft</button>
         <button type="submit" id="publish">Publish to website</button>
       </div>
+      <p id="x-preview-feedback" role="status" aria-live="polite">Select or save a Dispatch to preview its X post.</p>
     </form>
   </section>
   <dialog id="preview-dialog">
