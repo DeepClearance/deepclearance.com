@@ -69,3 +69,11 @@ CREATE TABLE IF NOT EXISTS x_connection (
   connected_by TEXT NOT NULL,
   connected_at TEXT NOT NULL
 );
+
+-- Editor sessions (HttpOnly cookie after sign-in). Only the SHA-256 of the cookie value is stored.
+CREATE TABLE IF NOT EXISTS editor_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user TEXT NOT NULL,
+  method TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);

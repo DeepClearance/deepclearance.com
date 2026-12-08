@@ -1,6 +1,8 @@
-import { buildAuthorized, editorIdentity, rateLimited, recordFailure } from "./lib/auth.mjs";
+import { buildAuthorized, editorIdentity, presentsCredential, rateLimited, recordFailure } from "./lib/auth.mjs";
 import { canApprove } from "./lib/auth.mjs";
 import { deployment } from "./lib/deploy.mjs";
+import { publishEdition, publishProblem, webUrl } from "./lib/editions.mjs";
+import { createSession, endSession } from "./lib/session.mjs";
 import * as ledger from "./lib/ledger.mjs";
 import { HARD_MAX_PER_HOUR, loadConfig, postingMode } from "./pipeline/config.mjs";
 import { runPipeline } from "./pipeline/run.mjs";
@@ -16,16 +18,6 @@ const mediaTypes = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "web
 
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "cache-control": "no-store" } });
-}
-
-function date(value) {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
-    && new Date(value).toISOString().slice(0, 10) === value;
-}
-
-function webUrl(value) {
-  try { return ["https:", "http:"].includes(new URL(value).protocol); }
-  catch { return false; }
 }
 
 function normalize(input, slug) {
@@ -47,7 +39,7 @@ function normalize(input, slug) {
 }
 
 async function route(request, env) {
-  const { pathname } = new URL(request.url);
+  const { pathname, origin } = new URL(request.url);
   const method = request.method;
   if (pathname === CALLBACK_PATH && method === "GET") {
     if (await rateLimited(request, env)) return json({ error: "Too many failed sign-ins. Try again later." }, 429);
@@ -56,12 +48,25 @@ async function route(request, env) {
     return response;
   }
   if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+  if (pathname === "/api/editor/session" && method === "DELETE") {
+    if (request.headers.get("origin") !== origin) return json({ error: "Sign out from the newsroom page." }, 403);
+    return Response.json({ signedOut: true }, { headers: { "cache-control": "no-store", "set-cookie": await endSession(request, env) } });
+  }
   const build = pathname.startsWith("/api/build/");
   if (await rateLimited(request, env)) return json({ error: "Too many failed sign-ins. Try again later." }, 429);
   const identity = build ? null : await editorIdentity(request, env);
   if (build ? !(await buildAuthorized(request, env)) : !identity) {
-    await recordFailure(request, env);
+    if (build || presentsCredential(request)) await recordFailure(request, env);
     return json({ error: "Access denied." }, 401);
+  }
+  // A session cookie rides along on any request the browser makes, so writes made with one must come
+  // from the newsroom page itself.
+  if (identity?.via === "session" && method !== "GET" && request.headers.get("origin") !== origin) {
+    return json({ error: "Write requests must come from the newsroom page." }, 403);
+  }
+  if (pathname === "/api/editor/session" && method === "POST") {
+    if (identity.via === "session") return json({ error: "Sign in with your editor key or Cloudflare Access." }, 401);
+    return Response.json(identity, { headers: { "cache-control": "no-store", "set-cookie": await createSession(env, identity) } });
   }
 
   if (pathname === "/api/editor/whoami" && method === "GET") return json(identity);
@@ -75,7 +80,8 @@ async function route(request, env) {
     return json(rows);
   }
   if (pathname === "/api/editor/x-connection" && method === "GET") {
-    return json({ ...(await xConnection(env)), canConnect: canApprove(identity, env), callbackPath: CALLBACK_PATH });
+    return json({ ...(await xConnection(env)), canConnect: canApprove(identity, env), callbackPath: CALLBACK_PATH,
+      callbackUrl: new URL(CALLBACK_PATH, request.url).href });
   }
   if (pathname === "/api/editor/x-connect" && method === "POST") return startConnect(request, env, identity);
   if (pathname === "/api/editor/quality" && method === "GET") return json(await ledger.quality(env));
@@ -202,26 +208,17 @@ async function route(request, env) {
       Object.assign(article, Object.fromEntries(Object.entries({ draftXCopy, claims, limits, pipeline }).filter(([, v]) => v !== undefined)));
     }
     if (publish) {
-      if (!article.title || !article.summary || !article.paragraphs.length || !date(article.date)
-        || !article.sources.length || article.sources.some(source => !source.title || !webUrl(source.url))
-        || article.updates.some(update => !date(update.date) || !update.text)) {
-        return json({ error: "Publishing requires a headline, summary, date, article, valid sources and complete corrections." }, 400);
-      }
-      if (article.image && (!article.image.alt || !(await env.MEDIA.head(article.image.key)))) {
-        return json({ error: "The card needs a valid upload and alt text." }, 400);
-      }
+      const problem = await publishProblem(article, env);
+      if (problem) return json({ error: problem }, 400);
+      const website = await publishEdition(env, { slug: article.slug, revision, article, identity });
+      if (!website) return json({ error: "This story changed. Reopen it before saving." }, 409);
+      return json({ ...article, revision: website.revision, published: true, deployment: website.deployment });
     }
     const result = await env.DB.prepare(
-      "INSERT INTO editions (slug, revision, published, content) SELECT ?, ?, ?, ? WHERE ? = COALESCE((SELECT MAX(revision) FROM editions WHERE slug = ?), 0)",
-    ).bind(article.slug, revision + 1, Number(publish), JSON.stringify(article), revision, article.slug).run();
+      "INSERT INTO editions (slug, revision, published, content) SELECT ?, ?, 0, ? WHERE ? = COALESCE((SELECT MAX(revision) FROM editions WHERE slug = ?), 0)",
+    ).bind(article.slug, revision + 1, JSON.stringify(article), revision, article.slug).run();
     if (!result.meta.changes) return json({ error: "This story changed. Reopen it before saving." }, 409);
-    if (publish) {
-      await env.DB.prepare("UPDATE pipeline_items SET status = 'published_manual', updated_at = ? WHERE slug = ? AND status = 'drafted'")
-        .bind(new Date().toISOString(), article.slug).run();
-      await ledger.record(env, { kind: "site_publish", slug: article.slug, revision: revision + 1, text: article.title,
-        imageKey: article.image?.key, actor: identity.user, actorMethod: identity.method, decision: "approved", mode: "queue" });
-    }
-    return json({ ...article, revision: revision + 1, published: publish, deployment: publish ? await deployment(env) : null });
+    return json({ ...article, revision: revision + 1, published: false, deployment: null });
   }
   return json({ error: "Not found." }, 404);
 }

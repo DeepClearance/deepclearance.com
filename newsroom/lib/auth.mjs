@@ -1,10 +1,12 @@
 import { digestsEqual, sha256Hex } from "./seal.mjs";
+import { sessionIdentity } from "./session.mjs";
 
 // Who is calling the editor API. Order:
 // 1. Cloudflare Access: the Cf-Access-Jwt-Assertion header, verified against the team's public keys
 //    (ACCESS_TEAM_DOMAIN, ACCESS_AUD). Identity = the email in the token.
 // 2. Per-user editor keys: EDITOR_TOKENS secret, JSON {"name": "<sha256 hex of that person's key>"}.
 // 3. Legacy shared EDITOR_TOKEN (identity "shared-editor"). It can edit, but never approve an X post.
+// 4. Editor session cookie issued at sign-in by any of the above (lib/session.mjs).
 // Failed attempts are counted per IP in D1 and blocked for the rest of a 10-minute window.
 
 const WINDOW_SECONDS = 600;
@@ -68,7 +70,13 @@ export async function buildAuthorized(request, env) {
 
 export async function editorIdentity(request, env) {
   return (await verifyAccessJwt(request.headers.get("cf-access-jwt-assertion"), env).catch(() => null))
-    || tokenIdentity(bearer(request), env);
+    || (await tokenIdentity(bearer(request), env))
+    || sessionIdentity(request, env);
+}
+
+// True when the request carries a credential someone typed or Access issued (not just a session cookie).
+export function presentsCredential(request) {
+  return Boolean(bearer(request) || request.headers.get("cf-access-jwt-assertion"));
 }
 
 function clientIp(request) {

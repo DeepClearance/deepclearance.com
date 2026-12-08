@@ -1,4 +1,5 @@
 import { canApprove } from "./auth.mjs";
+import { publishEdition, publishProblem } from "./editions.mjs";
 import * as ledger from "./ledger.mjs";
 import { seal, unseal } from "./seal.mjs";
 import { checkPost, composePost } from "./x-text.mjs";
@@ -143,74 +144,110 @@ export async function sendPost(env, { slug, revision, text, image }) {
   }
 }
 
+// The newest saved revision, published or not: what Review X post shows and what an approval covers.
+async function latestSaved(env, slug) {
+  const row = await env.DB.prepare(
+    "SELECT revision, published, content FROM editions WHERE slug = ? ORDER BY revision DESC LIMIT 1",
+  ).bind(slug).first();
+  if (!row) return null;
+  const article = JSON.parse(row.content);
+  return { revision: row.revision, published: Boolean(row.published), article, ...xPayload(slug, article) };
+}
+
+const WAITING_FOR_SITE = "Waiting for the website edition to go live.";
+
+// Review X post and the approver's decision. In queue mode a named approver's approval is the only
+// publishing step: if the reviewed revision is a saved draft, approving publishes it to the website
+// (same content checks as Publish to website, ledger row as the approver, site rebuild requested), then
+// records the X approval before anything is sent. The post goes out now if the page is live and the
+// cadence gate is open; otherwise it is scheduled and the cron sends it once both hold.
 export async function xRoute(request, env, slug, json, identity, gate = async () => null) {
   // gate(env) returns null, { kind: "kill" } (refuse) or { kind: "rate" } (record the approval, send later).
   const getStatus = () => env.DB.prepare("SELECT status, post_id FROM x_distribution WHERE slug = ?").bind(slug).first();
-  const edition = await latestPublished(env, slug);
-  if (!edition) return json({ error: "Publish the Dispatch to the website first." }, 409);
-  const { article, revision, text } = edition;
+  const edition = await latestSaved(env, slug);
+  if (!edition) return json({ error: "Save the Dispatch before reviewing its X post." }, 404);
+  const { article, text } = edition;
   const status = await getStatus();
   const check = checkPost(text);
   if (request.method === "GET") {
     return json({ ...result(status), configured: await xConfigured(env), text, length: check.length, maxLength: check.max,
-      image: article.image, revision, canApprove: canApprove(identity, env) });
+      image: article.image, revision: edition.revision, published: edition.published,
+      siteProblem: edition.published ? null : await publishProblem(article, env, { media: false }),
+      canApprove: canApprove(identity, env) });
   }
 
   const body = await request.json();
   if (!canApprove(identity, env)) return json({ error: "Only a named approver listed in X_APPROVERS can decide on X posts." }, 403);
-  if (body.revision !== revision) return json({ error: "The published edition changed. Review the new X payload." }, 409);
+  if (body.revision !== edition.revision) return json({ error: "The Dispatch changed since you reviewed it. Review it again." }, 409);
   if (body.text !== text) return json({ error: "The X text changed since you reviewed it. Review it again." }, 409);
-  const entry = { kind: "x_post", slug, revision, text, imageKey: article.image?.key, actor: identity.user,
+  const entry = { kind: "x_post", slug, text, imageKey: article.image?.key, actor: identity.user,
     actorMethod: identity.method, mode: "queue", note: typeof body.note === "string" ? body.note.slice(0, 1000) : null,
     draftedText: article.draftXCopy ? composePost(article.draftXCopy, edition.url) : null };
 
   if (body.decision === "reject") {
-    const { ref } = await ledger.record(env, { ...entry, decision: "rejected" });
+    const { ref } = await ledger.record(env, { ...entry, revision: edition.revision, decision: "rejected" });
     return json({ ...result(status), decision: "rejected", ref });
   }
   if (body.decision !== "approve") return json({ error: "Decision must be approve or reject." }, 400);
   if (!(await xConfigured(env))) return json({ error: "X is not connected. Use Connect X in the newsroom." }, 409);
-  if (!check.ok) return json({ error: `The X post is ${check.length} of ${check.max} weighted characters (links count as 23). Shorten the X copy and publish that edition.` }, 400);
+  if (!check.ok) return json({ error: `The X post is ${check.length} of ${check.max} weighted characters (links count as 23). Shorten the X copy and save again.` }, 400);
   if (article.image && !article.image.alt) return json({ error: "The card needs alt text." }, 400);
   if (status && status.status !== "failed") {
     return json({ error: "This Dispatch already has a send record. Check its X status.", ...result(status) }, 409);
   }
   const blocked = await gate(env);
   if (blocked?.kind === "kill") return json({ error: blocked.reason }, 409);
-  if (!blocked && !(await editionIsLive(edition.url, revision))) {
-    return json({ error: "This edition is not live on the website yet. Check the Pages deployment and try again." }, 409);
+
+  let revision = edition.revision;
+  let website = null;
+  if (!edition.published) {
+    const problem = await publishProblem(article, env);
+    if (problem) return json({ error: problem }, 400);
+    website = await publishEdition(env, { slug, revision, article, identity });
+    if (!website) return json({ error: "This story changed. Review it again." }, 409);
+    revision = website.revision;
   }
 
-  const approval = await ledger.record(env, { ...entry, decision: "approved" });
-  if (blocked) {
+  const approval = await ledger.record(env, { ...entry, revision, decision: "approved" });
+  const waiting = blocked?.reason
+    || (website || !(await editionIsLive(edition.url, revision)) ? WAITING_FOR_SITE : null);
+  if (waiting) {
     await ledger.setOutcome(env, approval.id, "scheduled");
     await env.DB.prepare(
       "INSERT INTO scheduled_posts (slug, revision, text, approval_id, approved_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET revision = excluded.revision, text = excluded.text, approval_id = excluded.approval_id, approved_at = excluded.approved_at",
     ).bind(slug, revision, text, approval.id, new Date().toISOString()).run();
-    return json({ status: "scheduled", reason: blocked.reason, ref: approval.ref });
+    return json({ status: "scheduled", reason: waiting, ref: approval.ref, website });
   }
   const sent = await sendPost(env, { slug, revision, text, image: article.image });
   await ledger.setOutcome(env, approval.id, sent.status, sent.postId || null);
   if (!sent.ok) return json({ error: sent.error, ref: approval.ref }, sent.status === "busy" ? 409 : 502);
-  return json({ ...result({ status: "posted", post_id: sent.postId }), ref: approval.ref });
+  return json({ ...result({ status: "posted", post_id: sent.postId }), ref: approval.ref, website });
 }
 
-// Sends at most one approved-and-scheduled post when the gate allows. The approved text and revision
-// must still be the live edition's; otherwise the approval lapses and must be given again.
-export async function dispatchScheduled(env, gate) {
-  const next = await env.DB.prepare("SELECT * FROM scheduled_posts ORDER BY approved_at LIMIT 1").first();
-  if (!next || await gate(env)) return null;
-  const edition = await latestPublished(env, next.slug);
-  const drop = () => env.DB.prepare("DELETE FROM scheduled_posts WHERE slug = ?").bind(next.slug).run();
-  if (!edition || edition.revision !== next.revision || edition.text !== next.text) {
-    await ledger.setOutcome(env, next.approval_id, "lapsed: edition changed");
-    await drop();
-    return { slug: next.slug, status: "lapsed" };
+// Sends at most one approved-and-scheduled post when the gate allows, oldest approval first. A post
+// waits while its approved revision is not yet published or not yet live (site deploy pending). It
+// lapses only when a newer published edition replaced the one that was approved.
+export async function dispatchScheduled(env, gate, batch = 5) {
+  const { results } = await env.DB.prepare("SELECT * FROM scheduled_posts ORDER BY approved_at LIMIT ?").bind(batch).all();
+  if (!results.length || await gate(env)) return null;
+  let report = null;
+  for (const next of results) {
+    const edition = await latestPublished(env, next.slug);
+    if (edition && (edition.revision > next.revision || (edition.revision === next.revision && edition.text !== next.text))) {
+      await ledger.setOutcome(env, next.approval_id, "lapsed: a newer edition replaced it");
+      await env.DB.prepare("DELETE FROM scheduled_posts WHERE slug = ?").bind(next.slug).run();
+      report ??= { slug: next.slug, status: "lapsed" };
+      continue;
+    }
+    if (!edition || edition.revision < next.revision || !(await editionIsLive(edition.url, next.revision))) {
+      report ??= { slug: next.slug, status: "waiting-for-site" };
+      continue;
+    }
+    const sent = await sendPost(env, { slug: next.slug, revision: next.revision, text: next.text, image: edition.article.image });
+    if (sent.status === "busy") return { slug: next.slug, status: "busy" };
+    await ledger.setOutcome(env, next.approval_id, sent.status, sent.postId || null);
+    await env.DB.prepare("DELETE FROM scheduled_posts WHERE slug = ?").bind(next.slug).run();
+    return { slug: next.slug, status: sent.status };
   }
-  if (!(await editionIsLive(edition.url, next.revision))) return { slug: next.slug, status: "waiting-for-site" };
-  const sent = await sendPost(env, { slug: next.slug, revision: next.revision, text: next.text, image: edition.article.image });
-  if (sent.status === "busy") return { slug: next.slug, status: "busy" };
-  await ledger.setOutcome(env, next.approval_id, sent.status, sent.postId || null);
-  await drop();
-  return { slug: next.slug, status: sent.status };
+  return report;
 }

@@ -1,6 +1,6 @@
 # Deep Clearance Newsroom
 
-The newsroom is a separate Cloudflare Worker. Its editor holds the editor key only in memory. D1 stores append-only revisions, and R2 stores content-addressed cards. The website remains on GitHub Pages, and its build reads published editions only. A saved draft or an unpublished edit cannot replace the live edition. X copy stays in the editor and revision exports.
+The newsroom is a separate Cloudflare Worker. The editor key is sent once at sign-in and never stored in the browser; sign-in opens an 8-hour HttpOnly session cookie, and D1 keeps only its SHA-256. Sign out ends it. D1 stores append-only revisions, and R2 stores content-addressed cards. The website remains on GitHub Pages, and its build reads published editions only. A saved draft or an unpublished edit cannot replace the live edition. X copy stays in the editor and revision exports.
 
 ## Deploy once
 
@@ -18,7 +18,7 @@ The newsroom is a separate Cloudflare Worker. Its editor holds the editor key on
 
    `x-schema.sql` must be applied before deploying: sign-in rate limiting and the approval ledger use its tables. Give each editor their own random key and store only its SHA-256 in `EDITOR_TOKENS`, for example `{"josh": "<sha256 hex>", "maya": "<sha256 hex>"}` (`printf %s "$KEY" | sha256sum`). Generate a separate random build key. Give the editor key to authorized publishers through the team's password manager. The GitHub publish token needs Actions write access scoped to `DeepClearance/deepclearance.com` so the Worker can dispatch `static.yml`. Keep the token in the Worker secret store.
 3. In the website repository's Actions settings, add the Worker HTTPS origin as the `NEWSROOM_URL` variable and the build key as the `NEWSROOM_BUILD_TOKEN` secret. Merge the integration and verify a successful Pages deployment. If neither value is configured, the site builds using the existing repo articles. Once configured, a failed newsroom request aborts the build, leaving the last deployed site available.
-4. Open the Worker origin, sign in, and save a draft. Preview it, add a source URL and an article card with alt text, then publish. The newsroom reports whether GitHub queued the update. Verify the Pages run and article URL. If dispatch failed, use **Retry site update** after checking the GitHub integration.
+4. Open the Worker origin, sign in, and save a draft. Preview it, add a source URL and an article card with alt text, then publish (or let a named approver approve it; see Queue below). The newsroom reports whether GitHub queued the update. Verify the Pages run and article URL. If dispatch failed, the cron retries it; **Retry site update** forces it after checking the GitHub integration.
 
 ## Corrections and export
 
@@ -30,7 +30,7 @@ Open the same dispatch, add a dated correction, and publish. The URL stays the s
 
 The newsroom connects to X itself with OAuth 2.0 authorization code and PKCE (S256), the same flow as Pagehive: authorize at `https://x.com/i/oauth2/authorize`, token at `https://api.x.com/2/oauth2/token` with HTTP Basic client authentication, scopes `tweet.read tweet.write users.read media.write offline.access`. No third-party posting app is involved.
 
-Use the existing Deep Clearance X developer app; do not create a new one. In its User authentication settings (OAuth 2.0, confidential client, Read and write), add the newsroom callback as a redirect URI:
+Use the existing Deep Clearance X developer app; do not create a new one. In its User authentication settings (OAuth 2.0, confidential client, Read and write), add the newsroom callback as a redirect URI. Approvers see the exact URL under **X account** in the newsroom:
 
 ```
 https://<newsroom origin>/oauth/x/callback
@@ -44,9 +44,9 @@ The newsroom builds the redirect URI from the origin the editor is opened on plu
 
 Set `X_APPROVERS` to the people who may approve X posts and connect X (Access emails or `EDITOR_TOKENS` names). The shared `EDITOR_TOKEN`, if kept, can never approve or connect.
 
-Re-apply `x-schema.sql` before deploying this version (`npx wrangler d1 execute deep-clearance-newsroom --remote --file=x-schema.sql`); it only creates missing tables (`x_oauth_state`, `x_connection`).
+Re-apply `x-schema.sql` before deploying this version (`npx wrangler d1 execute deep-clearance-newsroom --remote --file=x-schema.sql`); it only creates missing tables (`x_oauth_state`, `x_connection`, `editor_sessions`).
 
-**Connect X.** Sign in to the newsroom as a named approver, choose **Connect X** under X account, and authorize the Deep Clearance account on X. X returns to `/oauth/x/callback`; the newsroom checks the single-use state (10-minute expiry, bound to the approver and their browser), exchanges the code, confirms the account with `GET /2/users/me`, seals the refresh token in D1 and shows **Connected as @account**. Connecting never posts, approves or schedules anything, and does not change the posting mode. Errors are shown in the editor.
+**Connect X.** Sign in to the newsroom as a named approver, choose **Connect X** under X account, and authorize the Deep Clearance account on X. X returns to `/oauth/x/callback`; the newsroom checks the single-use state (10-minute expiry, bound to the approver and their browser), exchanges the code, confirms the account with `GET /2/users/me`, seals the refresh token in D1 and shows **Connected as @account**. The approver's session cookie survives the round trip, so they land back signed in. Connecting never posts, approves or schedules anything, and does not change the posting mode. Errors are shown in the editor.
 
 **Where the refresh token lives.** X refresh tokens are single-use: each refresh returns a new one that must be saved before the next call. Options considered:
 - Worker secret only: cannot be rewritten by the Worker itself without a Cloudflare API token that can edit Workers, which would give the editor host far more power than it needs, and each secret update redeploys the Worker.
@@ -69,9 +69,15 @@ Create a Cloudflare Access self-hosted application for the Worker's hostname, al
 
 `npm test` (Node 22.5 or newer for `node:sqlite`). Every X, Access and network call is mocked; the tests fail on any unexpected request.
 
-Before publishing, open a saved Dispatch and choose **Preview saved X draft**. It shows the saved revision, final X text, planned destination, attached card and alt text (or a no-image notice), and source links for editorial review. This preview performs no approval or publication. Save edits before reviewing them.
+Any editor can open a saved Dispatch and choose **Preview saved X draft**. It shows the saved revision, final X text, planned destination, attached card and alt text (or a no-image notice), and source links for editorial review. This preview is read-only: it performs no approval or publication.
 
-Publish the Dispatch on the website with its X copy (without the canonical URL). The editor counts X weighted length, with the link counted as 23 characters, against the 280 limit. A card is optional; with one, alt text is required. Once Pages deploys that edition, choose **Review X post** and approve or reject the exact preview. The decision is written to the ledger before anything is sent. The newsroom checks the live edition and intended X account, attaches the card and alt text, and records the confirmed post ID.
+**Approving is the one publishing step.** A named approver opens the saved Dispatch and chooses **Review X post**. It shows the newest saved revision (a draft or a published edition), the exact X text with its link (the link counts as 23 characters against 280), and the card. Save edits first; unsaved edits are not included. **Approve and publish** then:
+
+1. publishes that revision to the website if it is not published yet, with the same checks as **Publish to website** (headline, summary, date, article, valid sources, complete corrections, card alt text), a `site_publish` ledger row in the approver's name, and a site rebuild request (retried by the cron if GitHub refuses it);
+2. writes the X approval to the ledger before anything is sent;
+3. posts to X at once if that edition is already live and the cadence gate is open, or else schedules it. The cron sends a scheduled post as soon as the page shows that revision and the gate opens, with no second click. The approval lapses only if a newer edition replaces the approved one first.
+
+**Reject** records the decision and publishes nothing. **Publish to website** stays available for corrections and pages that need no X post. When the post goes out, the newsroom checks the intended X account, attaches the card and alt text, and records the confirmed post ID.
 
 One active send is permitted across the newsroom to serialize credential rotation. A definite failure can be reviewed and retried. A timeout, ambiguous response, or interrupted Worker can leave an uncertain or sending record. Pause publishing and verify the account before recovery. If a post exists, reconcile the record to `posted` with its ID. Mark it `failed` only when the operator has verified that X did not publish the post. Never clear a sending record while a request may still be active.
 
@@ -83,7 +89,7 @@ A cron trigger (`*/10 * * * *`) runs `pipeline/run.mjs`:
 2. **Dedup.** Same URL (tracking parameters, `www.` and trailing slash ignored) or a near-identical title within 48 hours is dropped.
 3. **Draft.** Up to `draftsPerRun` new leads per run. The source is fetched and recorded (URL, HTTP status, fetch time, SHA-256 of the bytes). `LLM_PROVIDER=workers-ai` calls the Worker AI binding with `LLM_MODEL` and does not use a key. The other providers use secret `LLM_API_KEY`. The model returns a Dispatch and an X copy with a claim table. **Without a configured model nothing is drafted.** The prompt follows the adopted charter and writes no taglines.
 4. **Guardrails.** A draft is kept only when every claim cites a fetched primary source and its quote appears verbatim in that source, no blocklisted term appears (`blocklist` plus `BLOCKLIST_JSON`), and the X post fits 280 weighted characters with its link. Failing drafts are listed as blocked with reasons and never become editions.
-5. **Queue.** Passing drafts are unpublished editions with their claim and evidence table shown in the editor. An editor publishes to the website (ledger row), then a named approver uses **Review X post** to approve or reject the exact text (ledger row). Approvals that arrive while a cadence limit is hit are recorded and **scheduled**; the cron sends them when the gate opens, and only if the approved text and revision are still the live edition.
+5. **Queue.** Passing drafts are unpublished editions with their claim and evidence table shown in the editor. A named approver reviews the draft with **Review X post** and approves or rejects the exact text. Approval publishes the website edition (ledger row) and records the X approval (ledger row); the X post goes out once that page is live and the cadence gate is open. Until then it is **scheduled** and the cron sends it, as long as no newer edition has replaced the approved one.
 6. **Cadence gate** (`config/cadence.json`, override with `CADENCE_JSON`): `postsPerDay` (rolling 24 h), `minGapMinutes`, `maxPerHour` (never above the hard cap of 6), `quietHoursUtc` and `peakWindowsUtc` (auto only; off-peak gap x `offPeakGapMultiplier`). Defaults: 12/day, 20-minute gap, 4/hour, quiet 03-09 UTC, peaks 13-17 and 19-22 UTC, from the cadence research of 2026-11-26.
 7. **Deploys** are debounced to one Pages run per `deployMinGapMinutes`.
 

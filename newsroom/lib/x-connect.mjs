@@ -1,5 +1,6 @@
 import { canApprove } from "./auth.mjs";
 import { seal, sha256Hex, unseal } from "./seal.mjs";
+import { readCookie } from "./session.mjs";
 import { clientAuth, fetchX, storeRefreshToken, xConnection } from "./x-publish.mjs";
 
 // Connect X: OAuth 2.0 authorization code with PKCE, run from the newsroom itself (same preset as
@@ -15,13 +16,7 @@ const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).re
 const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 const verifierLabel = (stateHash) => `x_oauth:${stateHash}`;
 
-function cookie(request) {
-  for (const part of (request.headers.get("cookie") || "").split(";")) {
-    const [name, ...value] = part.trim().split("=");
-    if (name === COOKIE) return value.join("=");
-  }
-  return "";
-}
+const cookie = (request) => readCookie(request, COOKIE);
 
 // Editor API, signed in. Returns the X authorization URL for the browser to open.
 export async function startConnect(request, env, identity) {
@@ -53,7 +48,8 @@ export async function startConnect(request, env, identity) {
 }
 
 // Top-level browser redirect from X. Authority comes from the single-use state, bound to the editor
-// who started it and to their browser (cookie). The editor shows the outcome from the query string.
+// who started it and to their browser (cookie). The editor shows the outcome from the query string; the
+// approver's editor session cookie is untouched, so they are still signed in when they land back.
 export async function connectCallback(request, env) {
   const params = new URL(request.url).searchParams;
   const back = (query) => new Response(null, { status: 303, headers: {

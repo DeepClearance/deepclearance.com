@@ -111,7 +111,6 @@ if (globalThis.location?.search) {
   const outcome = params.get("x") || params.get("x_error");
   if (outcome) {
     connectNotice = connectOutcomes[outcome] || "X connection failed.";
-    $("status").textContent = connectNotice + " Sign in to continue.";
     history.replaceState(null, "", location.pathname);
   }
 }
@@ -123,6 +122,7 @@ async function refreshConnection() {
     : x.connected ? `Connected${who ? ` as ${who}` : ""}${x.source === "legacy-seed" ? " (legacy secret; reconnect from here to move it into the newsroom)" : ""}`
       + (x.connectedBy ? ` · by ${x.connectedBy} ${new Date(x.connectedAt).toLocaleString()}` : "")
     : "Not connected.";
+  $("x-callback").textContent = x.canConnect ? `Callback URL on the X app: ${x.callbackUrl}` : "";
   $("connect-x").hidden = !(x.clientReady && x.canConnect);
   $("connect-x").textContent = x.connected ? "Reconnect X" : "Connect X";
 }
@@ -160,25 +160,39 @@ async function action(fn) {
   finally { busy = false; }
 }
 
+async function enter(me) {
+  $("whoami").textContent = `Signed in as ${me.user} (${me.method})`;
+  await refresh();
+  await refreshPipeline();
+  await refreshConnection();
+  $("login").hidden = true;
+  $("workspace").hidden = false;
+  load();
+  $("status").textContent = connectNotice;
+  connectNotice = "";
+}
+
+// The key is sent once to open a session (HttpOnly cookie) and then dropped; it is never stored.
 $("login").onsubmit = (event) => {
   event.preventDefault();
   action(async () => {
     token = $("key").value || undefined;
-    const me = await (await request("whoami")).json();
-    $("whoami").textContent = `Signed in as ${me.user} (${me.method})`;
-    await refresh();
-    await refreshPipeline();
-    await refreshConnection();
     $("key").value = "";
-    $("login").hidden = true;
-    $("workspace").hidden = false;
-    load();
-    $("status").textContent = connectNotice;
-    connectNotice = "";
+    try { await enter(await (await request("session", { method: "POST" })).json()); }
+    finally { token = undefined; }
   });
 };
 
-$("logout").onclick = () => { if (!busy) location.reload(); };
+// Back from Connect X, or a reload: resume the session cookie if it is still valid.
+action(async () => {
+  try { await enter(await (await request("whoami")).json()); }
+  catch { $("status").textContent = connectNotice ? `${connectNotice} Sign in to continue.` : ""; }
+});
+
+$("logout").onclick = () => {
+  if (busy) return;
+  fetch("/api/editor/session", { method: "DELETE", credentials: "same-origin" }).finally(() => location.reload());
+};
 $("new").onclick = () => { if (!busy) load(); };
 $("add-source").onclick = () => row("sources", sourceFields);
 $("add-update").onclick = () => row("updates", updateFields);
@@ -312,10 +326,14 @@ $("preview-x-draft").onclick = () => action(async () => {
 });
 
 $("review-x").onclick = () => action(async () => {
-  if (!lockedSlug) throw new Error("Publish this Dispatch to the website first.");
+  if (!lockedSlug) throw new Error("Save the Dispatch before reviewing its X post.");
   const path = `x/${encodeURIComponent(lockedSlug)}`;
   const review = await (await request(path)).json();
   $("x-copy").textContent = review.text;
+  $("x-revision").textContent = review.published
+    ? `Saved revision ${review.revision}, published on the website. Unsaved edits are not included.`
+    : `Saved revision ${review.revision}, not yet on the website. Approving publishes it to the website and posts to X once the page is live. Unsaved edits are not included.`
+      + (review.siteProblem ? ` Cannot publish yet: ${review.siteProblem}` : "");
   $("x-length").textContent = `${review.length} of ${review.maxLength} weighted characters (the link counts as 23)`;
   const dialog = $("x-dialog");
   const card = $("x-card");
@@ -333,23 +351,26 @@ $("review-x").onclick = () => action(async () => {
   status.textContent = review.postUrl ? `Published: ${review.postUrl}`
     : !review.canApprove ? "Only a named approver can decide on X posts."
     : !review.configured ? "X account setup required."
-    : review.length > review.maxLength ? "Too long for X. Shorten the X copy and publish again."
+    : review.siteProblem ? "Complete the Dispatch and save it before approving."
+    : review.length > review.maxLength ? "Too long for X. Shorten the X copy and save again."
     : ["sending", "uncertain"].includes(review.status) ? "Check the X account before retrying." : "";
-  send.disabled = !review.canApprove || !review.configured || !review.text || review.length > review.maxLength
+  send.disabled = !review.canApprove || !review.configured || !review.text || review.length > review.maxLength || Boolean(review.siteProblem)
     || !["ready", "failed"].includes(review.status);
   reject.disabled = !review.canApprove || !review.text || review.status === "posted";
   const decide = async (decision) => {
     send.disabled = true;
     reject.disabled = true;
-    status.textContent = decision === "approve" ? "Recording approval and sending…" : "Recording rejection…";
+    status.textContent = decision === "approve" ? "Recording approval and publishing…" : "Recording rejection…";
     try {
       const outcome = await (await request(path, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ revision: review.revision, text: review.text, decision, note: $("x-note").value }),
       })).json();
-      status.textContent = decision === "approve" && outcome.status === "scheduled" ? `Approved and scheduled: ${outcome.reason} (ledger ${outcome.ref})`
-        : decision === "approve" ? `Published: ${outcome.postUrl} (ledger ${outcome.ref})`
+      const site = outcome.website ? `Website edition ${outcome.website.revision} published${outcome.website.deployment.queued ? "" : " (site update will be retried)"}. ` : "";
+      status.textContent = decision === "approve" && outcome.status === "scheduled" ? `Approved. ${site}X post scheduled: ${outcome.reason} It goes out automatically. (ledger ${outcome.ref})`
+        : decision === "approve" ? `Approved. ${site}Posted: ${outcome.postUrl} (ledger ${outcome.ref})`
         : `Rejected (ledger ${outcome.ref})`;
+      if (outcome.website) await refresh();
     } catch (error) {
       status.textContent = error.message;
     }
