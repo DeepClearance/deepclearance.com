@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dispatchScheduled } from "../lib/x-publish.mjs";
 import worker from "../worker.mjs";
-import { d1, sha256, strictFetch, tokenKey } from "./helpers.mjs";
+import { d1, sha256, strictFetch, tokenKey, bridgeEnv } from "./helpers.mjs";
 
 async function setup(t, { live = true, fail = false } = {}) {
   const DB = d1("schema.sql", "x-schema.sql", "pipeline-schema.sql");
@@ -11,6 +11,7 @@ async function setup(t, { live = true, fail = false } = {}) {
   const insert = DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, 1, 1, ?)");
   for (const slug of ["first-dispatch", "second-dispatch"]) insert.run(slug, JSON.stringify({ slug, xCopy: copy, image }));
   const env = {
+    ...bridgeEnv,
     EDITOR_TOKEN: "shared", EDITOR_TOKENS: JSON.stringify({ josh: await sha256("josh-key"), maya: await sha256("maya-key") }),
     X_APPROVERS: "josh", X_CLIENT_ID: "client", X_CLIENT_SECRET: "secret", X_REFRESH_TOKEN: "initial",
     X_ACCOUNT_ID: "123", X_TOKEN_KEY: tokenKey(), DB, CADENCE_JSON: JSON.stringify({ minGapMinutes: 0 }),

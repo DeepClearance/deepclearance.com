@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runPipeline } from "../pipeline/run.mjs";
 import worker from "../worker.mjs";
-import { d1, sha256, strictFetch, tokenKey } from "./helpers.mjs";
+import { d1, sha256, strictFetch, tokenKey, bridgeEnv } from "./helpers.mjs";
 
 const SOURCE_URL = "https://www.sec.gov/newsroom/press-releases/2026-99";
 const SOURCE_HTML = "<html><body><p>The Securities and Exchange Commission today charged Example Corp. with misleading investors about its reserves.</p></body></html>";
@@ -51,6 +51,7 @@ async function environment(t, overrides = {}) {
     if (url.startsWith("https://www.federalreserve.gov/")) return new Response("not found", { status: 404, headers: { "content-type": "text/html" } });
   });
   const env = {
+    ...bridgeEnv,
     DB, SOURCES_JSON: JSON.stringify([{ id: "sec-press", name: "SEC", kind: "feed", url: "https://feeds.example.gov/sec.rss" }]),
     LEAD_ACCOUNTS_JSON: "[]", LLM_PROVIDER: "openai", LLM_MODEL: "test-model", LLM_API_KEY: "llm-key",
     GITHUB_PUBLISH_TOKEN: "gh", X_CLIENT_ID: "c", X_CLIENT_SECRET: "s", X_REFRESH_TOKEN: "r", X_ACCOUNT_ID: "123", X_TOKEN_KEY: tokenKey(),

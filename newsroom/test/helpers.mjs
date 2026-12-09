@@ -28,11 +28,19 @@ export const sha256 = async (text) => Array.from(new Uint8Array(await crypto.sub
 
 export const tokenKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
 
+// The Bridge's duplicate-check webhook as tests see it. strictFetch answers it "no match" unless the
+// test's own handler answers it first.
+export const bridgeEnv = {
+  BRIDGE_DEDUPE_URL: "https://bridge.example/_pagehive/hooks/social_dupe_lookup/test",
+  BRIDGE_DEDUPE_SECRET: "whsec_" + Buffer.alloc(32, 7).toString("base64"),
+};
+
 // Any network call a test did not expect fails the test; nothing reaches X or an LLM.
 export function strictFetch(t, handler) {
   t.mock.method(globalThis, "fetch", async (input, init = {}) => {
     const url = typeof input === "string" ? input : input.url;
-    const response = await handler(url, init);
+    let response = await handler(url, init);
+    if (!response && url === bridgeEnv.BRIDGE_DEDUPE_URL) response = Response.json({ ok: true, system: "bridge", matches: [] });
     if (!response) throw new Error(`Unexpected network call in test: ${url}`);
     return response;
   });

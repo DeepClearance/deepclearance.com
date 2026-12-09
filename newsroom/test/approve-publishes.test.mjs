@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runPipeline } from "../pipeline/run.mjs";
 import worker from "../worker.mjs";
-import { d1, sha256, strictFetch, tokenKey } from "./helpers.mjs";
+import { d1, sha256, strictFetch, tokenKey, bridgeEnv } from "./helpers.mjs";
 
 const origin = "https://newsroom.example";
 const SLUG = "fed-reporting-rule";
@@ -21,6 +21,7 @@ async function setup(t, overrides = {}, draft = DRAFT) {
   DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, 1, 0, ?)").run(SLUG, JSON.stringify(draft));
   DB.sql.prepare("INSERT INTO pipeline_items (slug, lead_id, status, payload, created_at, updated_at) VALUES (?, 1, 'drafted', '{}', '2026-12-08', '2026-12-08')").run(SLUG);
   const env = {
+    ...bridgeEnv,
     EDITOR_TOKEN: "shared", EDITOR_TOKENS: JSON.stringify({ josh: await sha256("josh-key"), maya: await sha256("maya-key") }),
     X_APPROVERS: "josh", X_CLIENT_ID: "client", X_CLIENT_SECRET: "secret", X_REFRESH_TOKEN: "initial", X_ACCOUNT_ID: "123",
     X_TOKEN_KEY: tokenKey(), GITHUB_PUBLISH_TOKEN: "gh", DB, CADENCE_JSON: JSON.stringify({ minGapMinutes: 0 }),
