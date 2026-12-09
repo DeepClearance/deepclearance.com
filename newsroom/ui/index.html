@@ -9,65 +9,106 @@
   <form id="login">
     <h1>Newsroom sign-in</h1>
     <p>Behind Cloudflare Access, leave the key empty. You stay signed in on this browser for 8 hours or until you sign out.</p>
+    <p>Use the editor key you were given. A SHA-256 of that key will not sign you in.</p>
     <label>Editor key<input id="key" type="password" autocomplete="off"></label>
     <button>Sign in</button>
+    <p id="login-error" role="status"></p>
   </form>
   <p id="status" role="status"></p>
   <section id="workspace" hidden>
-    <nav aria-label="Dispatches">
-      <button id="new">New dispatch</button>
-      <div id="stories"></div>
-      <p id="whoami"></p>
-      <button id="export">Export revisions</button>
-      <button id="ledger">Export approval ledger</button>
-      <button id="quality">Quality report</button>
-      <button id="deploy">Retry site update</button>
-      <button id="logout">Sign out</button>
-      <section aria-label="X account">
-        <h2>X account</h2>
-        <p id="x-connection" role="status"></p>
-        <p id="x-callback"></p>
-        <button id="connect-x" type="button" hidden>Connect X</button>
-      </section>
-      <section aria-label="Pipeline">
-        <h2>Pipeline</h2>
-        <p id="pipeline-mode"></p>
-        <button id="kill-switch" type="button">Stop all X posting</button>
-        <div id="pipeline-items"></div>
-      </section>
-    </nav>
-    <form id="editor">
-      <h1>Dispatch editor</h1>
-      <label>URL slug<input name="slug" required maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
-      <label>Headline<input name="title" maxlength="240"></label>
-      <label>Summary<textarea name="summary" rows="2" maxlength="500"></textarea></label>
-      <label>Publication date<input name="date" type="date"></label>
-      <label>Article<textarea name="article" rows="10" placeholder="Separate paragraphs with a blank line"></textarea></label>
-      <fieldset><legend>Sources</legend><div id="sources"></div><button type="button" id="add-source">Add source</button></fieldset>
-      <fieldset><legend>Corrections</legend><div id="updates"></div><button type="button" id="add-update">Add correction</button></fieldset>
-      <fieldset id="evidence" hidden><legend>Claim and evidence table (pipeline)</legend><div id="evidence-rows"></div></fieldset>
-      <fieldset>
-        <legend>Story artwork for the automatic Dispatch card (optional)</legend>
-        <label>Image you have permission to use (PNG or JPEG, up to 2 MB)<input name="storyArt" type="file" accept="image/png,image/jpeg"></label>
-        <label>Artwork type<select name="storyArtKind"><option value="photo">Photo</option><option value="illustration">Illustration</option></select></label>
-        <label>Artwork credit<input name="storyArtCredit" maxlength="85"></label>
-        <label>Artwork description<input name="storyArtDescription" maxlength="140"></label>
-        <p id="story-art-status"></p>
-        <button type="button" id="clear-story-art">Remove story artwork</button>
-      </fieldset>
-      <label>Finished article card override<input name="card" type="file" accept="image/png,image/jpeg,image/webp"></label>
-      <p id="image-status"></p>
-      <label>Card alt text<input name="alt" maxlength="500"></label>
-      <label>X copy<textarea name="xCopy" rows="4" maxlength="3000"></textarea></label>
-      <div class="actions">
-        <button type="button" id="preview">Preview</button>
-        <button type="button" id="preview-x-draft" aria-describedby="x-preview-feedback">Preview saved X draft</button>
-        <button type="button" id="review-x" aria-describedby="x-preview-feedback">Review live X post</button>
-        <button type="submit">Save draft</button>
-        <button type="submit" id="publish">Publish to website</button>
+    <div class="shell">
+      <nav aria-label="Newsroom">
+        <button type="button" id="nav-desk">Desk</button>
+        <button type="button" id="nav-dispatch">Dispatch</button>
+        <button type="button" id="nav-approval">Approval</button>
+        <button type="button" id="nav-pipeline">Pipeline</button>
+        <button type="button" id="nav-account">Account</button>
+        <button type="button" id="nav-records">Records</button>
+      </nav>
+      <div class="shell-meta">
+        <p id="whoami"></p>
+        <p id="shell-x" role="status"></p>
+        <p id="x-oauth" role="status"></p>
       </div>
+    </div>
+
+    <section id="view-desk">
+      <h1>Desk</h1>
+      <p id="desk-connection"></p>
+      <button type="button" id="new">New dispatch</button>
+      <h2>Drafts</h2>
+      <div id="stories"></div>
+      <h2>Scheduled posts</h2>
+      <div id="desk-scheduled"></div>
+      <h2>Published</h2>
+      <div id="published-stories"></div>
+    </section>
+
+    <section id="view-dispatch" hidden>
+      <form id="editor">
+        <h1>Dispatch</h1>
+        <label>URL slug<input name="slug" required maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+        <label>Headline<input name="title" maxlength="240"></label>
+        <label>Summary<textarea name="summary" rows="2" maxlength="500"></textarea></label>
+        <label>Publication date<input name="date" type="date"></label>
+        <label>Article<textarea name="article" rows="10" placeholder="Separate paragraphs with a blank line"></textarea></label>
+        <fieldset><legend>Sources</legend><div id="sources"></div><button type="button" id="add-source">Add source</button></fieldset>
+        <fieldset><legend>Corrections</legend><div id="updates"></div><button type="button" id="add-update">Add correction</button></fieldset>
+        <fieldset id="evidence" hidden><legend>Claim and evidence table (pipeline)</legend><div id="evidence-rows"></div></fieldset>
+        <fieldset>
+          <legend>Story artwork (optional). Saved on the draft and used when a card is rendered.</legend>
+          <label>Image you have permission to use (PNG or JPEG, up to 2 MB)<input name="storyArt" type="file" accept="image/png,image/jpeg"></label>
+          <label>Artwork type<select name="storyArtKind"><option value="photo">Photo</option><option value="illustration">Illustration</option></select></label>
+          <label>Artwork credit<input name="storyArtCredit" maxlength="85"></label>
+          <label>Artwork description<input name="storyArtDescription" maxlength="140"></label>
+          <p id="story-art-status"></p>
+          <button type="button" id="clear-story-art">Remove story artwork</button>
+        </fieldset>
+        <label>Finished article card override<input name="card" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <p id="image-status"></p>
+        <label>Card alt text<input name="alt" maxlength="500"></label>
+        <label>X copy<textarea name="xCopy" rows="4" maxlength="3000"></textarea></label>
+        <div class="actions">
+          <button type="button" id="preview">Preview</button>
+          <button type="submit">Save draft</button>
+          <button type="submit" id="publish">Publish to website</button>
+          <button type="button" id="open-approval">Open approval</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="view-approval" hidden>
+      <h1>Approval</h1>
       <p id="x-preview-feedback" role="status" aria-live="polite">Select or save a Dispatch to preview its X post.</p>
-    </form>
+      <div class="actions">
+        <button type="button" id="preview-x-draft" aria-describedby="x-preview-feedback">Preview X draft</button>
+        <button type="button" id="review-x" aria-describedby="x-preview-feedback">Review approval</button>
+      </div>
+    </section>
+
+    <section id="view-pipeline" hidden>
+      <h1>Pipeline</h1>
+      <p id="pipeline-mode"></p>
+      <button id="kill-switch" type="button">Stop all X posting</button>
+      <div id="pipeline-items"></div>
+    </section>
+
+    <section id="view-account" hidden>
+      <h1>Account</h1>
+      <h2>X account</h2>
+      <p id="x-connection" role="status"></p>
+      <p id="x-callback"></p>
+      <button id="connect-x" type="button" hidden>Connect X</button>
+      <button id="logout" type="button">Sign out</button>
+    </section>
+
+    <section id="view-records" hidden>
+      <h1>Records</h1>
+      <button id="export" type="button">Export revisions</button>
+      <button id="ledger" type="button">Export approval ledger</button>
+      <button id="quality" type="button">Quality report</button>
+      <button id="deploy" type="button">Retry site update</button>
+    </section>
   </section>
   <dialog id="preview-dialog">
     <form method="dialog"><button>Close preview</button></form>
@@ -91,7 +132,7 @@
   </dialog>
   <dialog id="x-dialog">
     <form method="dialog"><button>Close</button></form>
-    <h2>Review X post</h2>
+    <h2>Approve and publish</h2>
     <p id="x-revision"></p>
     <p id="x-copy" style="white-space: pre-wrap"></p>
     <img id="x-card" alt="" hidden>
