@@ -103,10 +103,13 @@ export async function sendPost(env, { slug, revision, text, image }) {
 
   // Cross-system duplicate check: The Bridge must say it has no approved, sending or sent copy of this
   // post. No answer or an unreadable one holds it too. Held = not sent; a person checks X, then re-approves.
-  const peer = await askBridge(env, { text, url: `${site}/dispatches/${slug}/` });
-  if (peer.verdict !== "clear") {
-    await finish("failed");
-    return { ok: false, status: "held", error: `${peer.reason} Not sent. Check @deepclearance on X before approving it again.` };
+  // DEDUPE_ENABLED = "true" turns it on; anything else (the default) skips it, as before the check existed.
+  if (env.DEDUPE_ENABLED === "true") {
+    const peer = await askBridge(env, { text, url: `${site}/dispatches/${slug}/` });
+    if (peer.verdict !== "clear") {
+      await finish("failed");
+      return { ok: false, status: "held", error: `${peer.reason} Not sent. Check @deepclearance on X before approving it again.` };
+    }
   }
 
   let submitted = false;

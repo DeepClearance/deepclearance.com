@@ -34,6 +34,10 @@ AUTH_MAX_FAILURES = "10"
 # (holds.md A-20261126-DC-AUTOPOST-QUEUE). Automatic posting needs BOTH of these changed by Josh.
 POSTING_MODE = "queue"
 AUTO_POSTING_ENABLED = "false"
+# Cross-system duplicate check with The Bridge (README "Duplicate check with The Bridge").
+# "false" (default): skipped. "true": every X send asks The Bridge first and is held unless it says clear.
+# Josh: "Put the duplicate check behind a switch; turn it on once the keys are set".
+DEDUPE_ENABLED = "false"
 # Emergency stop for all X sends ("on" stops posting; the editor also has a stop button).
 POSTING_KILL_SWITCH = "off"
 # Render and attach a branded headline PNG when drafts are created or saved.

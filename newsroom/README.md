@@ -66,7 +66,9 @@ Legacy: a deployment authorized before Connect X existed may still have an `X_RE
 - **Newsroom asks The Bridge** in `sendPost`, after it claims the send and before it contacts X, for every path (approve now, the scheduled cron, auto mode). The question is a Standard Webhooks-signed POST to The Bridge function `social_dupe_lookup`. A held post is recorded as `held` in the ledger and `failed` in `x_distribution`, so it can be approved again after the check.
 - **The Bridge asks the newsroom** in `social_publish` with `GET /api/peer/x-dedupe?text=…&url=…` and header `x-dedupe-key`. That route is read-only and counts failed keys like a failed sign-in.
 
-Until both are set, every newsroom X send is held, and so is every Deep Clearance send from The Bridge. Set these Worker secrets:
+**Switch.** The check runs only when `DEDUPE_ENABLED = "true"` in `wrangler.toml` (default `"false"`). With the switch off, the newsroom sends without asking The Bridge, as before this check. With it on, the fail-closed rules above apply: missing keys, no answer or an unreadable answer hold the send. Josh, 2026-12-09 15:38 Paramaribo: "Put the duplicate check behind a switch; turn it on once the keys are set". To turn it on: set the three secrets below on both sides, change `DEDUPE_ENABLED` to `"true"`, and redeploy. The Bridge has its own switch on its side, also off by default. The peer endpoint `/api/peer/x-dedupe` answers The Bridge whether the switch is on or off, and always needs `DEDUPE_PEER_KEY`.
+
+Set these Worker secrets:
 
 - `BRIDGE_DEDUPE_URL`: the webhook address of The Bridge function `social_dupe_lookup` (owner's agent adds it with Pagehive `update_function` `on: [{ webhook: "newsroom", verify: "standard", mode: "wait" }]`; the address is shown once).
 - `BRIDGE_DEDUPE_SECRET`: a Standard Webhooks signing secret, `whsec_` + base64 of 32 random bytes (`echo whsec_$(openssl rand -base64 32)`). Paste the same value on The Bridge under Incoming webhooks for `social_dupe_lookup`.

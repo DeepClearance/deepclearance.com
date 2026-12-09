@@ -158,3 +158,50 @@ test("fingerprint vectors (The Bridge carries the same code)", () => {
   assert.deepEqual(fingerprint("https://t.co/abc", ""), { slug: null, words: "" });
   assert.equal(sameRecord({ slug: null, words: "" }, { slug: null, words: "", at: new Date().toISOString() }), false, "empty text never matches");
 });
+
+// Switch: DEDUPE_ENABLED. Off (default) = the peer check is skipped and the send behaves as on main.
+const hasIt = () => Response.json({ ok: true, system: "bridge", matches: [{ ref: "p", state: "sent" }] });
+const unreachable = () => { throw new TypeError("fetch failed"); };
+
+for (const [label, extra, bridge] of [
+  ["the switch is unset", { DEDUPE_ENABLED: undefined }, hasIt],
+  ["the switch is \"false\"", { DEDUPE_ENABLED: "false" }, hasIt],
+  ["the switch is unset and The Bridge can't be reached", { DEDUPE_ENABLED: undefined }, unreachable],
+  ["the switch is off and the Bridge check is not set up", { DEDUPE_ENABLED: undefined, BRIDGE_DEDUPE_URL: undefined }, hasIt],
+]) {
+  test(`switch off: sends as main and never asks The Bridge when ${label}`, async (t) => {
+    const { DB, state, approve } = await setup(t, { bridge, extra });
+    const response = await approve();
+    assert.equal(response.status, 200);
+    assert.equal(state.sends, 1);
+    assert.equal(state.asked.length, 0, "The Bridge was not asked");
+    assert.equal(DB.sql.prepare("SELECT outcome FROM approvals").get().outcome, "posted");
+    assert.equal(DB.sql.prepare("SELECT status FROM x_distribution").get().status, "posted");
+  });
+}
+
+for (const [label, bridge, reason] of [
+  ["The Bridge has it", hasIt, /Bridge already has this post \(sent\)/],
+  ["The Bridge can't be reached", unreachable, /could not be reached/],
+]) {
+  test(`switch on: ${label} still holds the send`, async (t) => {
+    const { DB, state, approve } = await setup(t, { bridge, extra: { DEDUPE_ENABLED: "true" } });
+    const response = await approve();
+    assert.equal(response.status, 409);
+    assertHeld(state, DB, await response.json(), reason);
+    assert.equal(state.asked.length, 1);
+  });
+}
+
+test("switch on: a clear answer still sends", async (t) => {
+  const { state, approve } = await setup(t, { extra: { DEDUPE_ENABLED: "true" } });
+  assert.equal((await approve()).status, 200);
+  assert.equal(state.sends, 1);
+  assert.equal(state.asked.length, 1);
+});
+
+test("the peer endpoint still needs its key with the switch off", async (t) => {
+  const { peer } = await setup(t, { extra: { DEDUPE_ENABLED: undefined } });
+  assert.equal((await peer({ text: copy }, null)).status, 401);
+  assert.equal((await peer({ text: copy })).status, 200);
+});

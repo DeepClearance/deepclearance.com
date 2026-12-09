@@ -33,6 +33,7 @@ export const tokenKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(
 export const bridgeEnv = {
   BRIDGE_DEDUPE_URL: "https://bridge.example/_pagehive/hooks/social_dupe_lookup/test",
   BRIDGE_DEDUPE_SECRET: "whsec_" + Buffer.alloc(32, 7).toString("base64"),
+  DEDUPE_ENABLED: "true",
 };
 
 // Any network call a test did not expect fails the test; nothing reaches X or an LLM.
