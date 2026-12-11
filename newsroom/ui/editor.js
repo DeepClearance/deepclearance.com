@@ -8,6 +8,9 @@ let storyArt;
 let lockedSlug;
 let busy = false;
 let stories = new Map();
+let lastConnection = null;
+const views = ["desk", "dispatch", "approval", "pipeline", "account", "records"];
+const SLUG_KEY = "newsroom-open-slug";
 
 async function request(path, options = {}) {
   const { headers, ...init } = options;
@@ -44,6 +47,73 @@ const updateFields = [["date", "Correction date", "date"], ["text", "Correction"
 const readRows = (id) => [...$(id).children].map((element) =>
   Object.fromEntries([...element.querySelectorAll("input")].map(input => [input.dataset.field, input.value])));
 
+function storedSlug() {
+  try { return globalThis.sessionStorage?.getItem(SLUG_KEY) || ""; }
+  catch { return ""; }
+}
+
+function rememberSlug(slug) {
+  try {
+    if (!globalThis.sessionStorage || !slug) return;
+    sessionStorage.setItem(SLUG_KEY, slug);
+  } catch { /* storage can be blocked; the hash still carries the slug in the app */ }
+}
+
+function forgetSlug() {
+  try { globalThis.sessionStorage?.removeItem(SLUG_KEY); }
+  catch { /* nothing stored */ }
+}
+
+function currentRoute() {
+  const hash = globalThis.location?.hash || "";
+  const match = hash.match(/^#\/(desk|dispatch|approval|pipeline|account|records)(?:\/([^/?#]+))?/);
+  if (!match) return { view: "desk", slug: "" };
+  let slug = "";
+  try { slug = match[2] ? decodeURIComponent(match[2]) : ""; }
+  catch { slug = match[2] || ""; }
+  return { view: match[1], slug };
+}
+
+function show(view) {
+  for (const name of views) {
+    const section = $(`view-${name}`);
+    if (section) section.hidden = name !== view;
+    const nav = $(`nav-${name}`);
+    if (!nav) continue;
+    if (name === view) nav.setAttribute?.("aria-current", "page");
+    else nav.removeAttribute?.("aria-current");
+  }
+}
+
+function writeHash(view, slug) {
+  if (!globalThis.location) return;
+  const next = slug ? `#/${view}/${encodeURIComponent(slug)}` : `#/${view}`;
+  if (location.hash === next) return;
+  location.hash = next;
+}
+
+function renderRoute() {
+  const { view, slug } = currentRoute();
+  if ((view === "dispatch" || view === "approval") && slug) {
+    const story = stories.get(slug);
+    if (!story) {
+      show("desk");
+      return;
+    }
+    if (lockedSlug !== slug) load(story);
+    show(view);
+    return;
+  }
+  show(view || "desk");
+}
+
+function openStory(view, story) {
+  rememberSlug(story.slug);
+  load(story);
+  show(view);
+  writeHash(view, story.slug);
+}
+
 function load(story = {}) {
   form.reset();
   revision = story.revision || 0;
@@ -53,7 +123,9 @@ function load(story = {}) {
   fields.storyArtKind.value = storyArt?.kind || "photo";
   fields.storyArtCredit.value = storyArt?.credit || "";
   fields.storyArtDescription.value = storyArt?.description || "";
-  $("story-art-status").textContent = storyArt ? "Story artwork attached." : "No artwork. The card uses the standard editorial artwork.";
+  $("story-art-status").textContent = storyArt
+    ? "Story artwork attached."
+    : "No artwork. Artwork is saved on the draft and used when a card is rendered.";
   fields.slug.readOnly = Boolean(lockedSlug);
   for (const name of ["slug", "title", "summary", "date", "xCopy"]) fields[name].value = story[name] || "";
   fields.article.value = story.paragraphs?.join("\n\n") || "";
@@ -65,7 +137,7 @@ function load(story = {}) {
   (story.updates || []).forEach(update => row("updates", updateFields, update));
   renderEvidence(story.claims);
   $("x-preview-feedback").textContent = lockedSlug
-    ? "Preview shows the saved draft. Live X review is for website-published editions only."
+    ? "Preview shows the saved draft."
     : "Select or save a Dispatch to preview its X post.";
 }
 
@@ -78,11 +150,20 @@ function renderEvidence(claims) {
   }));
 }
 
+function storyButton(story) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = `${story.title || story.slug} · ${story.published ? "Published" : "Draft"}`;
+  button.onclick = () => { if (!busy) openStory("dispatch", story); };
+  return button;
+}
+
 async function refreshPipeline() {
   const state = await (await request("pipeline")).json();
+  const scheduled = state.scheduled || [];
   $("pipeline-mode").textContent = `Mode: ${state.mode}${state.mode === "queue" && state.autoRequested ? " (auto requested but AUTO_POSTING_ENABLED is not true)" : ""}`
     + ` · kill switch ${state.killSwitch ? "ON" : "off"} · cap ${state.cadence.maxPerHour}/hour, ${state.cadence.postsPerDay}/day, gap ${state.cadence.minGapMinutes} min`
-    + (state.gate ? ` · next post waits: ${state.gate.reason}` : "") + (state.scheduled.length ? ` · ${state.scheduled.length} approved post(s) scheduled` : "");
+    + (state.gate ? ` · next post waits: ${state.gate.reason}` : "") + (scheduled.length ? ` · ${scheduled.length} approved post(s) scheduled` : "");
   $("kill-switch").textContent = state.killSwitch ? "Resume X posting" : "Stop all X posting";
   $("kill-switch").onclick = () => action(async () => {
     await request("kill-switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: !state.killSwitch }) });
@@ -93,12 +174,25 @@ async function refreshPipeline() {
     const line = document.createElement(story ? "button" : "p");
     if (story) {
       line.type = "button";
-      line.onclick = () => { if (!busy) load(story); };
+      line.onclick = () => { if (!busy) openStory("dispatch", story); };
     }
     const reasons = JSON.parse(item.reasons || "[]");
     line.textContent = `${item.slug} · ${item.status}${reasons.length ? ` · ${reasons.join(" ")}` : ""}`;
     return line;
   }));
+  const waiting = $("desk-scheduled");
+  if (waiting) {
+    waiting.replaceChildren(...scheduled.map((item) => {
+      const story = stories.get(item.slug);
+      const line = document.createElement(story ? "button" : "p");
+      if (story) {
+        line.type = "button";
+        line.onclick = () => { if (!busy) openStory("approval", story); };
+      }
+      line.textContent = `${story?.title || item.slug} · scheduled`;
+      return line;
+    }));
+  }
 }
 
 // Outcome of Connect X, set by the newsroom callback as a fixed code (never text from X).
@@ -115,41 +209,71 @@ const connectOutcomes = {
   "wrong-account": "That X account is not Deep Clearance (X_ACCOUNT_ID). The existing connection was kept.",
 };
 let connectNotice = "";
+let oauthReturn = false;
 if (globalThis.location?.search) {
   const params = new URLSearchParams(location.search);
   const outcome = params.get("x") || params.get("x_error");
   if (outcome) {
     connectNotice = connectOutcomes[outcome] || "X connection failed.";
-    history.replaceState(null, "", location.pathname);
+    oauthReturn = true;
+    history.replaceState(null, "", `${location.pathname}#/account`);
   }
+}
+
+function accountLabel(x) {
+  if (x?.username) return `@${x.username}`;
+  if (x?.accountId) return `account ${x.accountId}`;
+  return "the X account";
+}
+
+function withBlock(x, text) {
+  return x?.clientReady && !x.canConnect ? `${text} This key cannot connect X.` : text;
+}
+
+function shellLine(x) {
+  if (!x?.clientReady) return "X credentials are missing.";
+  if (x.source === "legacy-seed") return withBlock(x, "Old X token on the Worker. Connect X has not stored an account.");
+  if (x.source === "newsroom") return withBlock(x, `Connected as ${accountLabel(x)}`);
+  return withBlock(x, "Not connected.");
+}
+
+function detailLine(x) {
+  if (!x?.clientReady) return "Not connected. The X app credentials are not set on the Worker.";
+  if (x.source === "legacy-seed") return withBlock(x, "Old X token on the Worker. Connect X has not stored an account.");
+  if (x.source === "newsroom") {
+    const when = x.connectedBy ? ` Connected by ${x.connectedBy} ${new Date(x.connectedAt).toLocaleString()}.` : "";
+    return withBlock(x, `Connected as ${accountLabel(x)}.${when}`);
+  }
+  return withBlock(x, "Not connected.");
 }
 
 async function refreshConnection() {
   const x = await (await request("x-connection")).json();
-  const who = x.username ? `@${x.username} (${x.accountId})` : x.accountId ? `account ${x.accountId}` : "";
-  $("x-connection").textContent = !x.clientReady ? "Not connected: the X app credentials are not set on the Worker."
-    : x.connected ? `Connected${who ? ` as ${who}` : ""}${x.source === "legacy-seed" ? " (legacy secret; reconnect from here to move it into the newsroom)" : ""}`
-      + (x.connectedBy ? ` · by ${x.connectedBy} ${new Date(x.connectedAt).toLocaleString()}` : "")
-    : "Not connected.";
+  lastConnection = x;
+  $("shell-x").textContent = shellLine(x);
+  $("x-connection").textContent = detailLine(x);
+  const desk = $("desk-connection");
+  if (desk) {
+    desk.hidden = x.source === "newsroom";
+    desk.textContent = x.source === "newsroom" ? "" : detailLine(x);
+  }
   $("x-callback").textContent = x.canConnect ? `Callback URL on the X app: ${x.callbackUrl}` : "";
   $("connect-x").hidden = !(x.clientReady && x.canConnect);
-  $("connect-x").textContent = x.connected ? "Reconnect X" : "Connect X";
+  $("connect-x").textContent = x.source ? "Reconnect X" : "Connect X";
 }
 
 $("connect-x").onclick = () => action(async () => {
+  rememberSlug(lockedSlug);
   const { authorizeUrl } = await (await request("x-connect", { method: "POST" })).json();
-  location.assign(authorizeUrl);
+  if (globalThis.location) location.assign(authorizeUrl);
 });
 
 async function refresh() {
   const records = await (await request("dispatches")).json();
   stories = new Map(records.map(story => [story.slug, story]));
-  $("stories").replaceChildren(...records.map(story => {
-    const button = document.createElement("button");
-    button.textContent = `${story.title || story.slug} · ${story.published ? "Published" : "Draft"}`;
-    button.onclick = () => { if (!busy) load(story); };
-    return button;
-  }));
+  $("stories").replaceChildren(...records.filter(story => !story.published).map(storyButton));
+  const published = $("published-stories");
+  if (published) published.replaceChildren(...records.filter(story => story.published).map(storyButton));
 }
 
 function article() {
@@ -178,33 +302,103 @@ async function enter(me) {
   await refreshConnection();
   $("login").hidden = true;
   $("workspace").hidden = false;
-  load();
-  $("status").textContent = connectNotice;
+  const oauth = $("x-oauth");
+  if (oauth) oauth.textContent = connectNotice;
+  const route = currentRoute();
+  const slug = route.slug || storedSlug();
+  const story = slug ? stories.get(slug) : null;
+  if (story) load(story);
+  else load();
+  if (oauthReturn) show("account");
+  else if ((route.view === "dispatch" || route.view === "approval") && route.slug) show(story ? route.view : "desk");
+  else if (route.slug && !story) show("desk");
+  else show(route.view || "desk");
   connectNotice = "";
+  oauthReturn = false;
+}
+
+for (const name of views) {
+  const nav = $(`nav-${name}`);
+  if (!nav) continue;
+  nav.onclick = () => {
+    if (busy) return;
+    if (name === "dispatch") {
+      const story = lockedSlug && stories.get(lockedSlug);
+      if (story) openStory("dispatch", story);
+      else {
+        forgetSlug();
+        load();
+        show("dispatch");
+        writeHash("dispatch");
+      }
+      return;
+    }
+    if (name === "approval") {
+      const story = lockedSlug && stories.get(lockedSlug);
+      if (story) openStory("approval", story);
+      else {
+        show("approval");
+        writeHash("approval");
+        $("x-preview-feedback").textContent = "Save the Dispatch before reviewing its X post.";
+      }
+      return;
+    }
+    show(name);
+    writeHash(name);
+  };
+}
+
+if (typeof globalThis.addEventListener === "function") {
+  addEventListener("hashchange", () => { if (!busy) renderRoute(); });
 }
 
 // The key is sent once to open a session (HttpOnly cookie) and then dropped; it is never stored.
 $("login").onsubmit = (event) => {
   event.preventDefault();
-  action(async () => {
-    token = $("key").value || undefined;
-    $("key").value = "";
+  const loginError = $("login-error");
+  if (busy) {
+    if (loginError) loginError.textContent = "The newsroom is still working. Try again in a moment.";
+    return;
+  }
+  busy = true;
+  if (loginError) loginError.textContent = "";
+  token = $("key").value || undefined;
+  $("key").value = "";
+  (async () => {
     try { await enter(await (await request("session", { method: "POST" })).json()); }
-    finally { token = undefined; }
-  });
+    catch (error) { if (loginError) loginError.textContent = error.message; }
+    finally { token = undefined; busy = false; }
+  })();
 };
 
-// Back from Connect X, or a reload: resume the session cookie if it is still valid.
-action(async () => {
+// Back from Connect X, or a reload. Resume the session cookie if it is still valid.
+// This check does not take the save lock, so a click during sign-in is not reported as busy.
+(async () => {
   try { await enter(await (await request("whoami")).json()); }
   catch { $("status").textContent = connectNotice ? `${connectNotice} Sign in to continue.` : ""; }
-});
+})();
 
 $("logout").onclick = () => {
   if (busy) return;
   fetch("/api/editor/session", { method: "DELETE", credentials: "same-origin" }).finally(() => location.reload());
 };
-$("new").onclick = () => { if (!busy) load(); };
+$("new").onclick = () => {
+  if (busy) return;
+  forgetSlug();
+  load();
+  show("dispatch");
+  writeHash("dispatch");
+};
+$("open-approval").onclick = () => {
+  if (busy) return;
+  const story = lockedSlug && stories.get(lockedSlug);
+  if (story) openStory("approval", story);
+  else {
+    show("approval");
+    writeHash("approval");
+    $("x-preview-feedback").textContent = "Save the Dispatch before reviewing its X post.";
+  }
+};
 $("clear-story-art").onclick = () => {
   if (busy) return;
   storyArt = null;
@@ -293,7 +487,11 @@ form.onsubmit = (event) => {
       body: JSON.stringify({ ...article(), publish }),
     });
     const saved = await response.json();
+    stories.set(saved.slug, saved);
     load(saved);
+    rememberSlug(saved.slug);
+    show("dispatch");
+    writeHash("dispatch", saved.slug);
     $("status").textContent = !publish ? saved.cardWarning || "Draft saved."
       : saved.deployment.queued ? "Published in the newsroom. Site update queued."
       : "Published in the newsroom. Use Retry site update to deploy.";
@@ -387,10 +585,9 @@ $("review-x").onclick = () => xPreviewAction(async () => {
   const path = `x/${encodeURIComponent(lockedSlug)}`;
   const review = await (await request(path)).json();
   $("x-copy").textContent = review.text;
-  $("x-revision").textContent = review.published
-    ? `Saved revision ${review.revision}, published on the website. Unsaved edits are not included.`
-    : `Saved revision ${review.revision}, not yet on the website. Approving publishes it to the website and posts to X once the page is live. Unsaved edits are not included.`
-      + (review.siteProblem ? ` Cannot publish yet: ${review.siteProblem}` : "");
+  const account = accountLabel(lastConnection);
+  $("x-revision").textContent = `Saved revision ${review.revision}. Approval publishes this revision to the site, then schedules the X post to ${account} until the page is live. Unsaved edits are not included.`
+    + (review.siteProblem ? ` Cannot publish yet: ${review.siteProblem}` : "");
   $("x-length").textContent = `${review.length} of ${review.maxLength} weighted characters (the link counts as 23)`;
   const dialog = $("x-dialog");
   const card = $("x-card");
@@ -435,4 +632,4 @@ $("review-x").onclick = () => xPreviewAction(async () => {
   send.onclick = () => decide("approve");
   reject.onclick = () => decide("reject");
   dialog.showModal();
-}, "Loading the live X review…");
+}, "Loading the approval…");

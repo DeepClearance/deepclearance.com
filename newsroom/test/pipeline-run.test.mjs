@@ -201,3 +201,25 @@ test("queue approvals over the hourly cap are recorded and sent later; edits sho
   assert.equal(quality.totals.approved_after_edit, 1);
   assert.equal(quality.totals.approved_as_drafted, 0);
 });
+
+test("auto mode publishes fresh drafts only: older than draftMaxAgeHours or before AUTO_DRAFTS_AFTER stay unpublished", async (t) => {
+  const { env, DB } = await environment(t, { CADENCE_JSON: JSON.stringify({ quietHoursUtc: [0, 0], peakWindowsUtc: [[0, 24]] }) });
+  await runPipeline(env); // queue mode: makes one passing draft
+  const draftedAt = (iso) => DB.sql.prepare("UPDATE pipeline_items SET created_at = ?").run(iso);
+  const published = () => DB.sql.prepare("SELECT COUNT(*) AS n FROM editions WHERE published = 1").get().n;
+  Object.assign(env, { POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true" });
+
+  draftedAt(new Date(Date.now() - 7 * 3600_000).toISOString());
+  assert.equal((await runPipeline(env)).auto.published, null, "a 7-hour-old draft is stale");
+
+  const recent = new Date(Date.now() - 3600_000).toISOString();
+  draftedAt(recent);
+  env.AUTO_DRAFTS_AFTER = new Date(Date.now() - 1800_000).toISOString();
+  assert.equal((await runPipeline(env)).auto.published, null, "a draft made before AUTO_DRAFTS_AFTER is cleared");
+  assert.equal(published(), 0);
+  assert.equal(DB.sql.prepare("SELECT status FROM pipeline_items").get().status, "drafted", "stale drafts are kept, not deleted");
+
+  env.AUTO_DRAFTS_AFTER = new Date(Date.now() - 2 * 3600_000).toISOString();
+  assert.equal((await runPipeline(env)).auto.published, "sec-charges-example-corp", "a fresh draft goes out");
+  assert.equal(published(), 1);
+});

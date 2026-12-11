@@ -76,6 +76,12 @@ Set these Worker secrets:
 
 No schema change: the check reads `approvals`, `x_distribution` and nothing new.
 
+## Live feed for The Bridge
+
+`GET /api/peer/x-feed` returns the last 50 @deepclearance posts, newest first, for The Bridge's private `/b/deepclearance` page: `{generated_at, posts:[{id, status, posted_at, text, url, x_post_id, image_url}]}`. Only posts already sent to X are listed; approved posts still waiting for a slot are left out. `status` is always `posted`, and `url` and `x_post_id` are set. `id` is the approval ref. `image_url` is always `null`: cards sit behind the editor sign-in.
+
+It uses the duplicate check's peer auth: header `x-dedupe-key` against `DEDUPE_PEER_KEY`, constant-time compare. A missing or wrong key, or no `DEDUPE_PEER_KEY` configured, is 401 and counts as a failed sign-in. Read-only: it reads `approvals` and `x_distribution`, writes nothing, and returns no approver, note or hash. No schema change.
+
 ## Dispatch cards
 
 With `CARD_RENDERER = "dispatch"`, passing pipeline drafts and manually saved drafts with a headline get a branded 1200 × 630 PNG and alt text in the same draft revision. The PNG uses the Dispatch layout with the white lockup, red seam and halftone wave. Its headline and source come from the saved draft. Editors can upload a rights-cleared PNG or JPEG up to 2 MB as story artwork, classify it as a photo or illustration, and provide a visible credit and an accessible description. When no artwork is supplied, the inset is decorative, not a simulated scene or map. The artwork file itself is not included in the published feed. Saving an existing draft without an image adds a card. Changes to the headline, date, source or story artwork refresh auto-generated cards when saved; manual uploads are kept. If generation fails, the draft is still saved with a warning. No card action publishes to the website or X.
@@ -117,7 +123,7 @@ A cron trigger (`*/10 * * * *`) runs `pipeline/run.mjs`:
 3. **Draft.** Up to `draftsPerRun` new leads per run. The source is fetched and recorded (URL, HTTP status, fetch time, SHA-256 of the bytes). `LLM_PROVIDER=workers-ai` calls the Worker AI binding with `LLM_MODEL` and does not use a key. The other providers use secret `LLM_API_KEY`. The model returns a Dispatch and an X copy with a claim table. **Without a configured model nothing is drafted.** The prompt follows the adopted charter and writes no taglines.
 4. **Guardrails.** A draft is kept only when every claim cites a fetched primary source and its quote appears verbatim in that source, no blocklisted term appears (`blocklist` plus `BLOCKLIST_JSON`), and the X post fits 280 weighted characters with its link. Failing drafts are listed as blocked with reasons and never become editions.
 5. **Queue.** Passing drafts are unpublished editions with their claim and evidence table shown in the editor. A named approver reviews the draft with **Review X post** and approves or rejects the exact text. Approval publishes the website edition (ledger row) and records the X approval (ledger row); the X post goes out once that page is live and the cadence gate is open. Until then it is **scheduled** and the cron sends it, as long as no newer edition has replaced the approved one.
-6. **Cadence gate** (`config/cadence.json`, override with `CADENCE_JSON`): `postsPerDay` (rolling 24 h), `minGapMinutes`, `maxPerHour` (never above the hard cap of 6), `quietHoursUtc` and `peakWindowsUtc` (auto only; off-peak gap x `offPeakGapMultiplier`). Defaults: 12/day, 20-minute gap, 4/hour, quiet 03-09 UTC, peaks 13-17 and 19-22 UTC, from the cadence research of 2026-11-26.
+6. **Cadence gate** (`config/cadence.json`, override with `CADENCE_JSON`): `postsPerDay` (rolling 24 h), `minGapMinutes`, `maxPerHour` (never above the hard cap of 6), `quietHoursUtc` and `peakWindowsUtc` (auto only; off-peak gap x `offPeakGapMultiplier`). Defaults: 60/day (Kalshi/Polymarket parity, about 60 originals a day each), 10-minute gap (20 off-peak), 6/hour, quiet 04-09 UTC, peaks 13-17 and 19-22 UTC (16:00-19:00 Paramaribo), set by Josh on 2026-12-10.
 7. **Deploys** are debounced to one Pages run per `deployMinGapMinutes`.
 
 Apply the pipeline tables once: `npx wrangler d1 execute deep-clearance-newsroom --remote --file=pipeline-schema.sql`.
@@ -125,7 +131,7 @@ Apply the pipeline tables once: `npx wrangler d1 execute deep-clearance-newsroom
 ### Posting mode and kill switch
 
 - **Queue (default, and the only active mode).** Every X post needs a named approver's decision, recorded in the ledger. Per holds.md A-20261126-DC-AUTOPOST-QUEUE, Josh approves each post for the first week.
-- **Automatic (built, off).** Only when **both** Worker vars are set by the owner: `POSTING_MODE = "auto"` **and** `AUTO_POSTING_ENABLED = "true"`. Any other value means queue. In auto mode the cron publishes one passing draft at a time within the daily target, waits for the edition to be live, and posts it inside the cadence gate, writing `site_publish` and `x_post` ledger rows with decision `auto`. To switch: review the Quality report, change both vars in `wrangler.toml` (or the dashboard), and `npx wrangler deploy`. To switch back, set either var back.
+- **Automatic (built, off).** Only when **both** Worker vars are set by the owner: `POSTING_MODE = "auto"` **and** `AUTO_POSTING_ENABLED = "true"`. Any other value means queue. In auto mode the cron publishes one passing draft at a time within the daily target (only drafts younger than `draftMaxAgeHours` and made after the `AUTO_DRAFTS_AFTER` var), waits for the edition to be live, and posts it inside the cadence gate, writing `site_publish` and `x_post` ledger rows with decision `auto`. To switch: review the Quality report, change both vars in `wrangler.toml` (or the dashboard), and `npx wrangler deploy`. To switch back, set either var back.
 - **Kill switch.** Any signed-in editor can press **Stop all X posting** (stored in D1); only a named approver can resume. `POSTING_KILL_SWITCH = "on"` stops posting regardless of the button. Monitoring and drafting continue; nothing is sent, scheduled posts wait.
 
 ### Week-one quality review

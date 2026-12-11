@@ -1,5 +1,5 @@
 {
-  "_note": "Primary-source beats for Deep Clearance (charter: institutional mechanisms and incentives, monetary/economic context, public records). Each item is an issuer's own feed. Override with the SOURCES_JSON Worker var (same shape). All URLs returned HTTP 200 on 2026-11-26.",
+  "_note": "Primary-source beats for Deep Clearance (charter: institutional mechanisms and incentives, monetary/economic context, public records). Each item is an issuer's own feed. Override with the SOURCES_JSON Worker var (same shape). All URLs returned HTTP 200 on 2026-11-26; the 23 added 2026-12-10 returned 200 and parsed from the box. The cron reads cadence.feedsPerRun feeds per run, round robin.",
   "sources": [
     { "id": "fed-press", "name": "Federal Reserve Board press releases", "kind": "feed", "url": "https://www.federalreserve.gov/feeds/press_all.xml", "beat": "monetary" },
     { "id": "sec-press", "name": "SEC press releases", "kind": "feed", "url": "https://www.sec.gov/news/pressreleases.rss", "beat": "regulators" },
@@ -13,7 +13,30 @@
     { "id": "cbo-publications", "name": "CBO publications", "kind": "feed", "url": "https://www.cbo.gov/publications/all/rss.xml", "beat": "fiscal" },
     { "id": "bis-press", "name": "BIS media releases", "kind": "feed", "url": "https://www.bis.org/doclist/all_pressrels.rss", "beat": "monetary" },
     { "id": "ecb-press", "name": "ECB press releases", "kind": "feed", "url": "https://www.ecb.europa.eu/rss/press.html", "beat": "monetary" },
-    { "id": "boe-news", "name": "Bank of England news", "kind": "feed", "url": "https://www.bankofengland.co.uk/rss/news", "beat": "monetary" }
+    { "id": "boe-news", "name": "Bank of England news", "kind": "feed", "url": "https://www.bankofengland.co.uk/rss/news", "beat": "monetary" },
+    { "id": "sec-litigation", "name": "SEC litigation releases", "kind": "feed", "url": "https://www.sec.gov/enforcement-litigation/litigation-releases/rss", "beat": "courts-enforcement" },
+    { "id": "sec-statements", "name": "SEC statements", "kind": "feed", "url": "https://www.sec.gov/news/statements.rss", "beat": "regulators" },
+    { "id": "wh-presidential-actions", "name": "White House presidential actions", "kind": "feed", "url": "https://www.whitehouse.gov/presidential-actions/feed/", "beat": "executive" },
+    { "id": "wh-briefings", "name": "White House briefings and statements", "kind": "feed", "url": "https://www.whitehouse.gov/briefings-statements/feed/", "beat": "executive" },
+    { "id": "federal-register-presidential", "name": "Federal Register presidential documents", "kind": "feed", "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Btype%5D%5B%5D=PRESDOCU", "beat": "executive" },
+    { "id": "federal-register-treasury", "name": "Federal Register Treasury documents (incl. OFAC, IRS, FinCEN)", "kind": "feed", "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=treasury-department", "beat": "rules" },
+    { "id": "federal-register-significant", "name": "Federal Register significant documents", "kind": "feed", "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bsignificant%5D=1", "beat": "rules" },
+    { "id": "war-dept-releases", "name": "Department of War (Defense) releases", "kind": "feed", "url": "https://www.defense.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=9&Site=945&max=10", "beat": "defense" },
+    { "id": "bls-latest", "name": "BLS latest releases", "kind": "feed", "url": "https://www.bls.gov/feed/bls_latest.rss", "beat": "economy" },
+    { "id": "bea-releases", "name": "BEA news releases", "kind": "feed", "url": "https://apps.bea.gov/rss/rss.xml", "beat": "economy" },
+    { "id": "scotus-opinions", "name": "Supreme Court opinions (CourtListener)", "kind": "feed", "url": "https://www.courtlistener.com/feed/court/scotus/", "beat": "courts-enforcement" },
+    { "id": "cadc-opinions", "name": "D.C. Circuit opinions (CourtListener)", "kind": "feed", "url": "https://www.courtlistener.com/feed/court/cadc/", "beat": "courts-enforcement" },
+    { "id": "ustr-press", "name": "USTR press releases", "kind": "feed", "url": "https://ustr.gov/rss.xml", "beat": "trade" },
+    { "id": "hm-treasury", "name": "HM Treasury news", "kind": "feed", "url": "https://www.gov.uk/government/organisations/hm-treasury.atom", "beat": "fiscal" },
+    { "id": "uk-mod", "name": "UK Ministry of Defence news", "kind": "feed", "url": "https://www.gov.uk/government/organisations/ministry-of-defence.atom", "beat": "defense" },
+    { "id": "ec-press", "name": "European Commission press corner", "kind": "feed", "url": "https://ec.europa.eu/commission/presscorner/api/rss?language=en", "beat": "regulators" },
+    { "id": "eba-news", "name": "European Banking Authority news", "kind": "feed", "url": "https://www.eba.europa.eu/rss.xml", "beat": "regulators" },
+    { "id": "boj-news", "name": "Bank of Japan what's new", "kind": "feed", "url": "https://www.boj.or.jp/en/rss/whatsnew.xml", "beat": "monetary" },
+    { "id": "snb-press", "name": "Swiss National Bank press releases", "kind": "feed", "url": "https://www.snb.ch/public/en/rss/pressrel", "beat": "monetary" },
+    { "id": "fsb-publications", "name": "Financial Stability Board", "kind": "feed", "url": "https://www.fsb.org/feed/", "beat": "monetary" },
+    { "id": "wto-news", "name": "WTO latest news", "kind": "feed", "url": "https://www.wto.org/library/rss/latest_news_e.xml", "beat": "trade" },
+    { "id": "un-press", "name": "UN meetings coverage and press releases", "kind": "feed", "url": "https://press.un.org/en/rss.xml", "beat": "geopolitics" },
+    { "id": "un-news", "name": "UN News", "kind": "feed", "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml", "beat": "geopolitics" }
   ],
   "_leadsNote": "Fast X accounts are lead discovery only. A lead becomes a draft only when it links to an allowed primary-source domain, and the claims cite that source, never the X post. Numeric user IDs (2026-11-26). Override with LEAD_ACCOUNTS_JSON.",
   "leadAccounts": [
@@ -28,7 +51,8 @@
     "federalreserve.gov", "sec.gov", "cftc.gov", "occ.gov", "occ.treas.gov", "consumerfinance.gov", "ftc.gov", "justice.gov",
     "federalregister.gov", "govinfo.gov", "gao.gov", "cbo.gov", "treasury.gov", "fdic.gov", "congress.gov", "house.gov", "senate.gov",
     "uscourts.gov", "supremecourt.gov", "courtlistener.com", "bls.gov", "bea.gov", "census.gov", "whitehouse.gov",
-    "bis.org", "ecb.europa.eu", "europa.eu", "bankofengland.co.uk", "imf.org", "worldbank.org", "oecd.org", "un.org", "gov.uk"
+    "bis.org", "ecb.europa.eu", "europa.eu", "bankofengland.co.uk", "imf.org", "worldbank.org", "oecd.org", "un.org", "gov.uk",
+    "war.gov", "defense.gov", "ustr.gov", "boj.or.jp", "snb.ch", "fsb.org", "wto.org"
   ],
   "blocklist": [
     "redpill", "red pill", "sheeple", "wake up", "trust the plan", "they don't want you to know", "do your own research",

@@ -13,6 +13,7 @@ import { checkPost } from "./lib/x-text.mjs";
 import { xConnection, xPayload, xRoute } from "./lib/x-publish.mjs";
 import { CALLBACK_PATH, connectCallback, startConnect } from "./lib/x-connect.mjs";
 import { PEER_PATH, peerAuthorized, peerLookup } from "./lib/x-dedupe.mjs";
+import { FEED_PATH, peerFeed } from "./lib/x-feed.mjs";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const mediaPattern = /^[a-f0-9]{64}\.(png|jpg|webp)$/;
@@ -50,12 +51,13 @@ async function route(request, env) {
     return response;
   }
   if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
-  if (pathname === PEER_PATH && method === "GET") {
+  if ((pathname === PEER_PATH || pathname === FEED_PATH) && method === "GET") {
     if (await rateLimited(request, env)) return json({ error: "Too many failed sign-ins. Try again later." }, 429);
     if (!(await peerAuthorized(request, env))) {
       await recordFailure(request, env);
       return json({ error: "Access denied." }, 401);
     }
+    if (pathname === FEED_PATH) return json(await peerFeed(env));
     const answer = await peerLookup(request, env);
     return json(answer.body, answer.status);
   }
