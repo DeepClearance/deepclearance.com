@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "../worker.mjs";
-import { d1, sha256, strictFetch, tokenKey } from "./helpers.mjs";
+import { d1, sha256, strictFetch, tokenKey, bridgeEnv } from "./helpers.mjs";
 
 const origin = "https://newsroom.example";
 const SECRETS = ["x-client-secret", "code-from-x", "access-from-x", "refresh-from-x"];
@@ -10,6 +10,7 @@ const SECRETS = ["x-client-secret", "code-from-x", "access-from-x", "refresh-fro
 async function setup(t, overrides = {}) {
   const DB = d1("schema.sql", "x-schema.sql", "pipeline-schema.sql");
   const env = {
+    ...bridgeEnv,
     EDITOR_TOKEN: "shared", EDITOR_TOKENS: JSON.stringify({ josh: await sha256("josh-key"), maya: await sha256("maya-key") }),
     X_APPROVERS: "josh", X_CLIENT_ID: "dc-client", X_CLIENT_SECRET: "x-client-secret", X_TOKEN_KEY: tokenKey(),
     DB, CADENCE_JSON: JSON.stringify({ minGapMinutes: 0 }),

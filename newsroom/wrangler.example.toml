@@ -34,6 +34,10 @@ AUTH_MAX_FAILURES = "10"
 # (holds.md A-20261126-DC-AUTOPOST-QUEUE). Automatic posting needs BOTH of these changed by Josh.
 POSTING_MODE = "queue"
 AUTO_POSTING_ENABLED = "false"
+# Cross-system duplicate check with The Bridge (README "Duplicate check with The Bridge").
+# "false" (default): skipped. "true": every X send asks The Bridge first and is held unless it says clear.
+# Josh: "Put the duplicate check behind a switch; turn it on once the keys are set".
+DEDUPE_ENABLED = "false"
 # Emergency stop for all X sends ("on" stops posting; the editor also has a stop button).
 POSTING_KILL_SWITCH = "off"
 # Render and attach a branded headline PNG when drafts are created or saved.
@@ -59,6 +63,11 @@ LLM_BASE_URL = ""
 # X_REFRESH_TOKEN legacy seed only, for deployments authorized before Connect X; not needed otherwise
 # X_BEARER_TOKEN  app-only bearer token of the same X app, read-only, for lead accounts (optional)
 # LLM_API_KEY     drafting model key for openai, xai, anthropic, and openai-compatible. Not used by workers-ai.
+# Duplicate check with The Bridge (README "Duplicate check with The Bridge"). Until all three are set,
+# every X send is held for a person to check X.
+# BRIDGE_DEDUPE_URL     webhook address of The Bridge function social_dupe_lookup
+# BRIDGE_DEDUPE_SECRET  Standard Webhooks signing secret (whsec_...), same value on The Bridge's Incoming webhooks
+# DEDUPE_PEER_KEY       key The Bridge sends in x-dedupe-key (its integration newsroom_dedupe)
 
 [ai]
 binding = "AI"

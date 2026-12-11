@@ -3,6 +3,7 @@ import { publishEdition, publishProblem } from "./editions.mjs";
 import * as ledger from "./ledger.mjs";
 import { seal, unseal } from "./seal.mjs";
 import { checkPost, composePost } from "./x-text.mjs";
+import { askBridge } from "./x-dedupe.mjs";
 
 const site = "https://deepclearance.com";
 const api = "https://api.x.com/2";
@@ -88,7 +89,8 @@ export async function editionIsLive(url, revision) {
 }
 
 // Claims the single send slot, uploads the optional card, posts, and records the outcome.
-// Returns { ok, status, postId?, error? }. Callers must have written a ledger row first.
+// Returns { ok, status, postId?, error? }; status "held" when the cross-system duplicate check did not clear it.
+// Callers must have written a ledger row first.
 export async function sendPost(env, { slug, revision, text, image }) {
   const claim = await env.DB.prepare(
     "INSERT OR IGNORE INTO x_distribution (slug, revision, status) SELECT ?, ?, 'sending' WHERE ? = (SELECT MAX(revision) FROM editions WHERE slug = ? AND published = 1) ON CONFLICT(slug) DO UPDATE SET revision = excluded.revision, status = 'sending', updated_at = CURRENT_TIMESTAMP WHERE x_distribution.status = 'failed'",
@@ -98,6 +100,17 @@ export async function sendPost(env, { slug, revision, text, image }) {
   const finish = (state, id = null) => env.DB.prepare(
     "UPDATE x_distribution SET status = ?, post_id = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ? AND revision = ? AND status = 'sending'",
   ).bind(state, id, slug, revision).run();
+
+  // Cross-system duplicate check: The Bridge must say it has no approved, sending or sent copy of this
+  // post. No answer or an unreadable one holds it too. Held = not sent; a person checks X, then re-approves.
+  // DEDUPE_ENABLED = "true" turns it on; anything else (the default) skips it, as before the check existed.
+  if (env.DEDUPE_ENABLED === "true") {
+    const peer = await askBridge(env, { text, url: `${site}/dispatches/${slug}/` });
+    if (peer.verdict !== "clear") {
+      await finish("failed");
+      return { ok: false, status: "held", error: `${peer.reason} Not sent. Check @deepclearance on X before approving it again.` };
+    }
+  }
 
   let submitted = false;
   try {
@@ -220,7 +233,7 @@ export async function xRoute(request, env, slug, json, identity, gate = async ()
   }
   const sent = await sendPost(env, { slug, revision, text, image: article.image });
   await ledger.setOutcome(env, approval.id, sent.status, sent.postId || null);
-  if (!sent.ok) return json({ error: sent.error, ref: approval.ref }, sent.status === "busy" ? 409 : 502);
+  if (!sent.ok) return json({ error: sent.error, status: sent.status, ref: approval.ref }, ["busy", "held"].includes(sent.status) ? 409 : 502);
   return json({ ...result({ status: "posted", post_id: sent.postId }), ref: approval.ref, website });
 }
 
