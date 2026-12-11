@@ -22,7 +22,7 @@ async function setup(t, overrides = {}) {
     if (url.startsWith("https://deepclearance.com/")) return new Response('<meta name="dispatch-revision" content="1">');
     if (url === "https://api.x.com/2/oauth2/token") {
       x.token.push({ auth: init.headers.authorization, body: Object.fromEntries(init.body) });
-      if (!x.exchangeOk) return Response.json({ error: "invalid_request" }, { status: 400 });
+      if (!x.exchangeOk) return Response.json(x.exchangeBody ?? { error: "invalid_request" }, { status: x.exchangeStatus ?? 400 });
       const rotated = init.body.get("grant_type") === "refresh_token";
       return Response.json({ access_token: rotated ? "access-rotated" : "access-from-x", refresh_token: rotated ? `rotated-${x.token.length}` : "refresh-from-x" });
     }
@@ -215,4 +215,27 @@ test("connecting leaves queue mode on, and previews still cannot post", async (t
   assert.equal(x.tweets, 0);
   assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM approvals").get().n, 0);
   assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM scheduled_posts").get().n, 0);
+});
+
+test("a failed code exchange records X's own error on x-connection, without secrets; success clears it", async (t) => {
+  const { x, api, start, callback, dump } = await setup(t, { X_ACCOUNT_ID: "123" });
+  assert.equal((await (await api("x-connection")).json()).lastError, null);
+
+  const failed = await start();
+  x.exchangeOk = false;
+  x.exchangeStatus = 401;
+  x.exchangeBody = { error: "invalid_client", error_description: "Client authentication failed.", access_token: "access-from-x" };
+  await callback({ code: "code-from-x", state: new URL(failed.authorizeUrl).searchParams.get("state") }, failed.cookie);
+  const { lastError } = await (await api("x-connection")).json();
+  assert.deepEqual({ ...lastError, at: undefined }, { at: undefined, reason: "exchange", step: "token", status: 401,
+    error: "invalid_client", description: "Client authentication failed." });
+  assert.match(lastError.at, /^\d{4}-\d\d-\d\dT/);
+  noSecrets(JSON.stringify(lastError));
+  assert.equal((await api("x-connection", { key: null })).status, 401, "still behind sign-in");
+
+  x.exchangeOk = true;
+  const ok = await start();
+  await callback({ code: "code-from-x", state: new URL(ok.authorizeUrl).searchParams.get("state") }, ok.cookie);
+  assert.equal((await (await api("x-connection")).json()).lastError, null);
+  noSecrets(dump());
 });

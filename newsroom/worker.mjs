@@ -11,7 +11,7 @@ import { gate, killSwitchOn } from "./pipeline/scheduler.mjs";
 import { settingsStore } from "./pipeline/settings.mjs";
 import { checkPost } from "./lib/x-text.mjs";
 import { xConnection, xPayload, xRoute } from "./lib/x-publish.mjs";
-import { CALLBACK_PATH, connectCallback, startConnect } from "./lib/x-connect.mjs";
+import { CALLBACK_PATH, LAST_ERROR_KEY, connectCallback, startConnect } from "./lib/x-connect.mjs";
 import { PEER_PATH, peerAuthorized, peerLookup } from "./lib/x-dedupe.mjs";
 import { FEED_PATH, peerFeed } from "./lib/x-feed.mjs";
 
@@ -94,6 +94,7 @@ async function route(request, env) {
   }
   if (pathname === "/api/editor/x-connection" && method === "GET") {
     return json({ ...(await xConnection(env)), canConnect: canApprove(identity, env), callbackPath: CALLBACK_PATH,
+      lastError: JSON.parse(await settingsStore(env).get(LAST_ERROR_KEY) || "null"),
       callbackUrl: new URL(CALLBACK_PATH, request.url).href });
   }
   if (pathname === "/api/editor/x-connect" && method === "POST") return startConnect(request, env, identity);
