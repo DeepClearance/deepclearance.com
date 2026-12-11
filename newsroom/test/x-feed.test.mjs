@@ -58,33 +58,30 @@ test("an empty newsroom returns an empty feed with a timestamp", async (t) => {
   assert.equal(new Date(body.generated_at).toISOString(), body.generated_at);
 });
 
-test("posted and queued posts come back in the agreed shape, newest first", async (t) => {
-  const { feed, sent, queue } = setup(t);
+test("posted posts come back in the agreed shape, newest first", async (t) => {
+  const { feed, sent } = setup(t);
   sent("older", "111", "2026-12-10T10:00:00.000Z", "2026-12-10 10:00:05");
   sent("newer", "222", "2026-12-11T09:00:00.000Z", "2026-12-11 09:00:07");
-  queue("waiting", "2026-12-11T09:30:00.000Z");
+  sent("middle", "333", "2026-12-10T20:00:00.000Z", "2026-12-10 20:00:01");
   const { posts } = await (await feed()).json();
-  assert.deepEqual(posts.map((p) => p.id), ["REF-waiting", "REF-newer", "REF-older"]);
+  assert.deepEqual(posts.map((p) => p.id), ["REF-newer", "REF-middle", "REF-older"]);
   for (const post of posts) assert.deepEqual(Object.keys(post), keys);
-  assert.deepEqual(posts[1], {
+  assert.deepEqual(posts[0], {
     id: "REF-newer", status: "posted", posted_at: "2026-12-11T09:00:07Z", text: "copy for newer",
     url: "https://x.com/i/web/status/222", x_post_id: "222", image_url: null,
   });
-  assert.deepEqual(posts[0], {
-    id: "REF-waiting", status: "queued", posted_at: null, text: "copy for waiting",
-    url: null, x_post_id: null, image_url: null,
-  });
 });
 
-test("a queued post sorts by when it was queued, among posted ones", async (t) => {
+test("queued posts are left out of the feed", async (t) => {
   const { feed, sent, queue } = setup(t);
   sent("a", "1", "2026-12-11T08:00:00.000Z", "2026-12-11 08:00:00");
-  queue("b", "2026-12-11T09:00:00.000Z");
-  sent("c", "3", "2026-12-11T10:00:00.000Z", "2026-12-11 10:00:00");
-  assert.deepEqual((await (await feed()).json()).posts.map((p) => p.id), ["REF-c", "REF-b", "REF-a"]);
+  queue("waiting", "2026-12-11T09:30:00.000Z");
+  const { posts } = await (await feed()).json();
+  assert.deepEqual(posts.map((p) => p.id), ["REF-a"]);
+  assert.ok(posts.every((p) => p.status === "posted"));
 });
 
-test("the feed holds the 50 newest posts, counting posted and queued together", async (t) => {
+test("the feed holds the 50 newest posted posts", async (t) => {
   const { feed, sent, queue } = setup(t);
   for (let i = 0; i < 60; i++) {
     const minute = String(i).padStart(2, "0");
@@ -93,9 +90,9 @@ test("the feed holds the 50 newest posts, counting posted and queued together", 
   for (let i = 0; i < 5; i++) queue(`q${i}`, `2026-12-11T11:0${i}:00.000Z`);
   const { posts } = await (await feed()).json();
   assert.equal(posts.length, 50);
-  assert.equal(posts[0].id, "REF-q4");
-  assert.equal(posts.filter((p) => p.status === "queued").length, 5);
-  assert.equal(posts.at(-1).id, "REF-p15", "5 queued + the newest 45 posted: p59 down to p15");
+  assert.equal(posts[0].id, "REF-p59");
+  assert.ok(posts.every((p) => p.status === "posted"));
+  assert.equal(posts.at(-1).id, "REF-p10", "the newest 50 posted: p59 down to p10");
 });
 
 test("rejected, held, lapsed and unsent approvals never appear", async (t) => {
