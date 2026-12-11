@@ -3,7 +3,7 @@ import { publishEdition, publishProblem } from "./editions.mjs";
 import * as ledger from "./ledger.mjs";
 import { seal, unseal } from "./seal.mjs";
 import { checkPost, composePost } from "./x-text.mjs";
-import { askBridge } from "./x-dedupe.mjs";
+import { askBridge, bridgePeerOff, fingerprint, localMatches, sameRecord } from "./x-dedupe.mjs";
 
 const site = "https://deepclearance.com";
 const api = "https://api.x.com/2";
@@ -88,6 +88,20 @@ export async function editionIsLive(url, revision) {
   return Boolean(page?.ok) && (await page.text()).includes(`name="dispatch-revision" content="${revision}"`);
 }
 
+// Best effort: is this post already among @deepclearance's last 100 posts on X (for example one made by hand)?
+// Same rule as the ledger check, on the text with t.co links expanded. A read that fails does not block the send.
+async function postedOnX(accountId, headers, { text, url }) {
+  const response = await fetchX(`/users/${accountId}/tweets?max_results=100&exclude=retweets&tweet.fields=created_at,entities`, { headers }).catch(() => null);
+  if (!response?.ok) return false;
+  const asked = fingerprint(text, url);
+  for (const post of (await response.json().catch(() => null))?.data ?? []) {
+    let full = String(post.text ?? "");
+    for (const link of post.entities?.urls ?? []) full = full.replace(link.url, link.expanded_url ?? link.url);
+    if (sameRecord(asked, { ...fingerprint(full, null), at: post.created_at })) return true;
+  }
+  return false;
+}
+
 // Claims the single send slot, uploads the optional card, posts, and records the outcome.
 // Returns { ok, status, postId?, error? }; status "held" when the cross-system duplicate check did not clear it.
 // Callers must have written a ledger row first.
@@ -101,14 +115,23 @@ export async function sendPost(env, { slug, revision, text, image }) {
     "UPDATE x_distribution SET status = ?, post_id = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ? AND revision = ? AND status = 'sending'",
   ).bind(state, id, slug, revision).run();
 
-  // Cross-system duplicate check: The Bridge must say it has no approved, sending or sent copy of this
-  // post. No answer or an unreadable one holds it too. Held = not sent; a person checks X, then re-approves.
-  // DEDUPE_ENABLED = "true" turns it on; anything else (the default) skips it, as before the check existed.
+  // Duplicate check, on when DEDUPE_ENABLED = "true". Held = not sent; a person checks X, then re-approves.
+  // Default: The Bridge must say it has no approved, sending or sent copy of this post; no answer or an
+  // unreadable one holds it too. BRIDGE_PEER_DEDUPE = "off": The Bridge is not asked (and its config is not
+  // needed); the newsroom's own ledger decides here, and @deepclearance's recent posts on X below.
+  const peerOff = env.DEDUPE_ENABLED === "true" && bridgePeerOff(env);
+  const held = async (reason) => {
+    await finish("failed");
+    return { ok: false, status: "held", error: `${reason} Not sent. Check @deepclearance on X before approving it again.` };
+  };
   if (env.DEDUPE_ENABLED === "true") {
-    const peer = await askBridge(env, { text, url: `${site}/dispatches/${slug}/` });
-    if (peer.verdict !== "clear") {
-      await finish("failed");
-      return { ok: false, status: "held", error: `${peer.reason} Not sent. Check @deepclearance on X before approving it again.` };
+    const url = `${site}/dispatches/${slug}/`;
+    if (peerOff) {
+      const own = await localMatches(env, { text, url }, Date.now(), slug);
+      if (own.length) return held(`The newsroom already has this post (${[...new Set(own.map((m) => m.state))].join(", ")}).`);
+    } else {
+      const peer = await askBridge(env, { text, url });
+      if (peer.verdict !== "clear") return held(peer.reason);
     }
   }
 
@@ -120,6 +143,9 @@ export async function sendPost(env, { slug, revision, text, image }) {
     const headers = { authorization: `Bearer ${accessToken}` };
     const who = await fetchX("/users/me", { headers });
     if (!who.ok || (await who.json()).data?.id !== accountId) throw new Error("The authorized X account does not match Deep Clearance.");
+    if (peerOff && (await postedOnX(accountId, headers, { text, url: `${site}/dispatches/${slug}/` }))) {
+      return held("@deepclearance already has this post on X.");
+    }
     const jsonHeaders = { ...headers, "content-type": "application/json" };
     let mediaIds = [];
     if (image?.key) {
