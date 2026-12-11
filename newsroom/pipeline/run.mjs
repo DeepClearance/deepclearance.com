@@ -122,7 +122,10 @@ export async function autoAdvance(env, now) {
   }
   const publishedToday = (await env.DB.prepare("SELECT COUNT(*) AS n FROM pipeline_items WHERE status IN ('published','posted') AND updated_at >= ?")
     .bind(new Date(now - 86400_000).toISOString()).first()).n;
-  const next = await env.DB.prepare("SELECT slug FROM pipeline_items WHERE status = 'drafted' ORDER BY created_at DESC LIMIT 1").first();
+  // Fresh drafts only: younger than draftMaxAgeHours and drafted after AUTO_DRAFTS_AFTER (clears an old backlog).
+  const cutoff = Math.max(now - cadence.draftMaxAgeHours * 3600_000, Date.parse(env.AUTO_DRAFTS_AFTER || "") || 0);
+  const next = await env.DB.prepare("SELECT slug FROM pipeline_items WHERE status = 'drafted' AND created_at >= ? ORDER BY created_at DESC LIMIT 1")
+    .bind(new Date(cutoff).toISOString()).first();
   if (next && publishedToday < cadence.postsPerDay) {
     const draft = await env.DB.prepare("SELECT revision, content FROM editions WHERE slug = ? ORDER BY revision DESC LIMIT 1").bind(next.slug).first();
     const result = await env.DB.prepare(
