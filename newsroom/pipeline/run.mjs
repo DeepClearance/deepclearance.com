@@ -22,7 +22,16 @@ export async function monitor(env, now) {
   const settings = settingsStore(env);
   const report = { feeds: 0, feedErrors: [], newLeads: 0 };
   const candidates = [];
-  for (const source of config.sources) {
+  // Round robin: at most feedsPerRun feeds per run (default 12), so a long source list stays within the
+  // Worker's per-run fetch budget. Every feed is still read every ceil(sources / feedsPerRun) runs.
+  const perRun = Math.max(1, Number(config.cadence.feedsPerRun) || 12);
+  let batch = config.sources;
+  if (config.sources.length > perRun) {
+    const start = Number(await settings.get("feed_turn") || 0) % config.sources.length;
+    batch = Array.from({ length: perRun }, (_, i) => config.sources[(start + i) % config.sources.length]);
+    await settings.set("feed_turn", (start + perRun) % config.sources.length);
+  }
+  for (const source of batch) {
     try {
       for (const item of await fetchFeed(source)) candidates.push({ ...item, sourceId: source.id, kind: "feed" });
       report.feeds++;
