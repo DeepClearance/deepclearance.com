@@ -32,14 +32,16 @@ ACCESS_AUD = ""
 X_APPROVERS = "josh,maya"
 AUTH_MAX_FAILURES = "10"
 
-# Posting mode. Queue is the default and stays the only active mode until Josh decides otherwise
-# (holds.md A-20261126-DC-AUTOPOST-QUEUE). Automatic posting needs BOTH of these changed by Josh.
-POSTING_MODE = "queue"
-AUTO_POSTING_ENABLED = "false"
+# Posting mode. Automatic since Josh 2026-12-10 22:17 ("Skip the approval week, go automatic once connected")
+# and 22:36 ("Engineer can merge and switch on the Deep Clearance newsroom go-live changes itself").
+# Back to queue: set either line back ("queue" / "false"). Emergency stop: the kill switch below or the editor button.
+POSTING_MODE = "auto"
+AUTO_POSTING_ENABLED = "true"
 # Cross-system duplicate check with The Bridge (README "Duplicate check with The Bridge").
 # "false" (default): skipped. "true": every X send asks The Bridge first and is held unless it says clear.
 # Josh: "Put the duplicate check behind a switch; turn it on once the keys are set".
-DEDUPE_ENABLED = "false"
+# On (Josh 2026-12-09: the duplicate check must be on before the newsroom sends). Until the three secrets are set, every send is held.
+DEDUPE_ENABLED = "true"
 # Emergency stop for all X sends ("on" stops posting; the editor also has a stop button).
 POSTING_KILL_SWITCH = "off"
 # Duplicate check without The Bridge: "off" = never ask the Bridge (its URL and secret are not needed); the
