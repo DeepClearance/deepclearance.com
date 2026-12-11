@@ -10,7 +10,7 @@ const api = "https://api.x.com/2";
 const TOKEN_LABEL = "x_token:1";
 
 export async function fetchX(path, options) {
-  return fetch(api + path, { ...options, signal: AbortSignal.timeout(15000), redirect: "error" });
+  return fetch(api + path, { ...options, signal: AbortSignal.timeout(15000), redirect: "manual" });
 }
 
 export const clientAuth = (env) => "Basic " + btoa(env.X_CLIENT_ID + ":" + env.X_CLIENT_SECRET);
@@ -84,7 +84,7 @@ export async function latestPublished(env, slug) {
 }
 
 export async function editionIsLive(url, revision) {
-  const page = await fetch(url, { signal: AbortSignal.timeout(10000), redirect: "error", cache: "no-store" }).catch(() => null);
+  const page = await fetch(url, { signal: AbortSignal.timeout(10000), redirect: "manual", cache: "no-store" }).catch(() => null);
   return Boolean(page?.ok) && (await page.text()).includes(`name="dispatch-revision" content="${revision}"`);
 }
 
