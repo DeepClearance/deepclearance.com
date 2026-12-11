@@ -42,6 +42,10 @@ AUTO_POSTING_ENABLED = "false"
 DEDUPE_ENABLED = "false"
 # Emergency stop for all X sends ("on" stops posting; the editor also has a stop button).
 POSTING_KILL_SWITCH = "off"
+# Duplicate check without The Bridge: "off" = never ask the Bridge (its URL and secret are not needed); the
+# newsroom decides from its own ledger and @deepclearance's recent posts on X. Anything else asks the Bridge
+# first (README "Duplicate check with The Bridge"). The Bridge refuses all Deep Clearance posts, so off is right.
+BRIDGE_PEER_DEDUPE = "off"
 # Card rendering: "none" (default) or "stub". Card method is still open.
 CARD_RENDERER = "none"
 # Drafting model: "workers-ai" | "openai" | "xai" | "anthropic" | "openai-compatible".
