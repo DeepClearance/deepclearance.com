@@ -28,8 +28,8 @@ crons = ["*/10 * * * *"]
 ACCESS_TEAM_DOMAIN = ""
 ACCESS_AUD = ""
 # Comma-separated named approvers for X posts: Access emails or EDITOR_TOKENS names. Empty = nobody can approve.
-# Maya can edit and preview. She is not an approver, so she cannot send an X post.
-X_APPROVERS = "josh"
+# Josh 2026-12-10 22:35-22:36 Paramaribo: Maya is an approver too, so Connect X and approvals work without Josh's key.
+X_APPROVERS = "josh,maya"
 AUTH_MAX_FAILURES = "10"
 
 # Posting mode. Queue is the default and stays the only active mode until Josh decides otherwise
@@ -53,7 +53,8 @@ LLM_BASE_URL = ""
 # EDITOR_TOKEN    optional legacy shared key; can edit, can never approve X posts
 # BUILD_TOKEN     key the GitHub Pages build uses to read published editions
 # GITHUB_PUBLISH_TOKEN  fine-grained token, Actions: write on DeepClearance/deepclearance.com only
-# X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN, X_ACCOUNT_ID  Deep Clearance X app + account
+# X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN  Deep Clearance X app
+# X_ACCOUNT_ID    @deepclearance (2112198438175531008); set by the Actions deploy as a secret, never a var here
 # X_TOKEN_KEY     32 random bytes, base64; seals the rotating X refresh token in D1
 # X_BEARER_TOKEN  app-only bearer token of the same X app, read-only, for lead accounts (optional)
 # LLM_API_KEY     drafting model key for openai, xai, anthropic, and openai-compatible. Not used by workers-ai.
