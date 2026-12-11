@@ -76,6 +76,12 @@ Set these Worker secrets:
 
 No schema change: the check reads `approvals`, `x_distribution` and nothing new.
 
+## Live feed for The Bridge
+
+`GET /api/peer/x-feed` returns the last 50 @deepclearance posts, newest first, for The Bridge's private `/b/deepclearance` page: `{generated_at, posts:[{id, status, posted_at, text, url, x_post_id, image_url}]}`. `status` is `posted` (sent to X; `url` and `x_post_id` set) or `queued` (approved and waiting for a slot or for the site; `posted_at`, `url` and `x_post_id` are `null`). `id` is the approval ref, the same for a post's queued and posted forms. `image_url` is always `null`: cards sit behind the editor sign-in.
+
+It uses the duplicate check's peer auth: header `x-dedupe-key` against `DEDUPE_PEER_KEY`, constant-time compare. A missing or wrong key, or no `DEDUPE_PEER_KEY` configured, is 401 and counts as a failed sign-in. Read-only: it reads `approvals`, `x_distribution` and `scheduled_posts`, writes nothing, and returns no approver, note or hash. No schema change.
+
 ## Dispatch cards
 
 With `CARD_RENDERER = "dispatch"`, passing pipeline drafts and manually saved drafts with a headline get a branded 1200 × 630 PNG and alt text in the same draft revision. The PNG uses the Dispatch layout with the white lockup, red seam and halftone wave. Its headline and source come from the saved draft. Editors can upload a rights-cleared PNG or JPEG up to 2 MB as story artwork, classify it as a photo or illustration, and provide a visible credit and an accessible description. When no artwork is supplied, the inset is decorative, not a simulated scene or map. The artwork file itself is not included in the published feed. Saving an existing draft without an image adds a card. Changes to the headline, date, source or story artwork refresh auto-generated cards when saved; manual uploads are kept. If generation fails, the draft is still saved with a warning. No card action publishes to the website or X.
