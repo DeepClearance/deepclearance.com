@@ -49,6 +49,8 @@ CARD_RENDERER = "none"
 LLM_PROVIDER = "workers-ai"
 LLM_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 LLM_BASE_URL = ""
+# Automatic mode skips every draft made before this time (Josh 2026-12-10 22:35: "clear old drafts and post fresh only").
+AUTO_DRAFTS_AFTER = "2026-12-11T02:00:00Z"
 # Optional JSON overrides of newsroom/config/*.json: CADENCE_JSON, SOURCES_JSON, LEAD_ACCOUNTS_JSON,
 # PRIMARY_DOMAINS_JSON, BLOCKLIST_JSON (added to the defaults).
 

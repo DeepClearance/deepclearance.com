@@ -3,10 +3,16 @@
 body { margin: 0; }
 header { padding: 1rem max(1rem, calc((100vw - 68rem)/2)); display: flex; gap: 1rem; align-items: center; border-bottom: 1px solid #363639; white-space: nowrap; }
 header strong { border-inline-end: 2px solid #ff0033; padding-inline-end: 1rem; }
-header span, #image-status { color: #c0c0c4; }
+header span, #image-status, #shell-x, #whoami, #x-oauth, #x-callback, #desk-connection { color: #c0c0c4; }
 main { max-width: 70rem; margin: auto; padding: 1rem; }
-#workspace:not([hidden]) { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); gap: 2rem; }
-nav, #stories { display: grid; align-content: start; gap: .55rem; }
+#workspace:not([hidden]) { display: grid; gap: 1.25rem; }
+.shell { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: start; padding-bottom: 1rem; border-bottom: 1px solid #363639; }
+.shell nav { display: flex; flex-wrap: wrap; gap: .4rem; }
+.shell nav button { text-align: center; }
+.shell nav button[aria-current="page"] { border-color: #ff5974; }
+.shell-meta { display: grid; justify-items: end; gap: .15rem; max-width: 28rem; }
+.shell-meta p, #desk-connection, #x-connection, #x-callback, #x-oauth { margin: 0; }
+#stories, #published-stories, #desk-scheduled, #pipeline-items { display: grid; align-content: start; gap: .55rem; }
 form { min-width: 0; }
 #login { max-width: 24rem; }
 h1 { letter-spacing: -.04em; line-height: 1.1; }
@@ -26,10 +32,11 @@ dialog { width: min(42rem, 92vw); padding: 1.5rem; }
 dialog img { width: 100%; height: auto; }
 dialog::backdrop { background: #000b; }
 @media (max-width: 650px) {
-  #workspace:not([hidden]), fieldset > div > div { grid-template-columns: 1fr; }
+  fieldset > div > div { grid-template-columns: 1fr; }
+  .shell-meta { justify-items: start; }
 }
 
 #x-draft-dialog { overflow-wrap: anywhere; }
 #x-draft-dialog img { max-width: 100%; height: auto; }
 .x-draft-copy { white-space: pre-wrap; }
-#pipeline-items button { display: block; text-align: left; margin-block: .25rem; }
+#pipeline-items button, #stories button, #published-stories button, #desk-scheduled button { display: block; text-align: left; margin-block: .25rem; }

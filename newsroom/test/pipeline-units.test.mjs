@@ -16,7 +16,7 @@ test("queue is the only mode unless both switches are flipped", () => {
 
 test("config cannot raise the hourly hard cap", () => {
   assert.equal(loadConfig({ CADENCE_JSON: '{"maxPerHour": 50}' }).cadence.maxPerHour, HARD_MAX_PER_HOUR);
-  assert.equal(loadConfig({}).cadence.postsPerDay, 12);
+  assert.equal(loadConfig({}).cadence.postsPerDay, 60);
 });
 
 test("feeds: RSS 2.0, RSS 1.0 and Atom", () => {

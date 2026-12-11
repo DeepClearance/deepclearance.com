@@ -22,7 +22,16 @@ export async function monitor(env, now) {
   const settings = settingsStore(env);
   const report = { feeds: 0, feedErrors: [], newLeads: 0 };
   const candidates = [];
-  for (const source of config.sources) {
+  // Round robin: at most feedsPerRun feeds per run (default 12), so a long source list stays within the
+  // Worker's per-run fetch budget. Every feed is still read every ceil(sources / feedsPerRun) runs.
+  const perRun = Math.max(1, Number(config.cadence.feedsPerRun) || 12);
+  let batch = config.sources;
+  if (config.sources.length > perRun) {
+    const start = Number(await settings.get("feed_turn") || 0) % config.sources.length;
+    batch = Array.from({ length: perRun }, (_, i) => config.sources[(start + i) % config.sources.length]);
+    await settings.set("feed_turn", (start + perRun) % config.sources.length);
+  }
+  for (const source of batch) {
     try {
       for (const item of await fetchFeed(source)) candidates.push({ ...item, sourceId: source.id, kind: "feed" });
       report.feeds++;
@@ -122,7 +131,10 @@ export async function autoAdvance(env, now) {
   }
   const publishedToday = (await env.DB.prepare("SELECT COUNT(*) AS n FROM pipeline_items WHERE status IN ('published','posted') AND updated_at >= ?")
     .bind(new Date(now - 86400_000).toISOString()).first()).n;
-  const next = await env.DB.prepare("SELECT slug FROM pipeline_items WHERE status = 'drafted' ORDER BY created_at DESC LIMIT 1").first();
+  // Fresh drafts only: younger than draftMaxAgeHours and drafted after AUTO_DRAFTS_AFTER (clears an old backlog).
+  const cutoff = Math.max(now - cadence.draftMaxAgeHours * 3600_000, Date.parse(env.AUTO_DRAFTS_AFTER || "") || 0);
+  const next = await env.DB.prepare("SELECT slug FROM pipeline_items WHERE status = 'drafted' AND created_at >= ? ORDER BY created_at DESC LIMIT 1")
+    .bind(new Date(cutoff).toISOString()).first();
   if (next && publishedToday < cadence.postsPerDay) {
     const draft = await env.DB.prepare("SELECT revision, content FROM editions WHERE slug = ? ORDER BY revision DESC LIMIT 1").bind(next.slug).first();
     const result = await env.DB.prepare(
