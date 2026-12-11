@@ -36,6 +36,8 @@ AUTH_MAX_FAILURES = "10"
 # (holds.md A-20261126-DC-AUTOPOST-QUEUE). Automatic posting needs BOTH of these changed by Josh.
 POSTING_MODE = "queue"
 AUTO_POSTING_ENABLED = "false"
+# Automatic mode skips every draft made before this time (Josh 2026-12-10 22:35: "clear old drafts and post fresh only").
+AUTO_DRAFTS_AFTER = "2026-12-11T02:00:00Z"
 # Emergency stop for all X sends ("on" stops posting; the editor also has a stop button).
 POSTING_KILL_SWITCH = "off"
 # Card rendering: "none" (default) or "stub". Card method is still open.

@@ -8,5 +8,6 @@
   "offPeakGapMultiplier": 2,
   "draftsPerRun": 3,
   "deployMinGapMinutes": 10,
-  "leadMaxAgeHours": 24
+  "leadMaxAgeHours": 24,
+  "draftMaxAgeHours": 6
 }
