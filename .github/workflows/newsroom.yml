@@ -50,3 +50,21 @@ jobs:
             exit 1
           fi
           npx wrangler deploy
+
+      # Worker secrets kept in step with the repository. X_ACCOUNT_ID is the public numeric ID of
+      # @deepclearance and pins Connect X and every send to that account. The duplicate-check values come
+      # from repository secrets; any that are not set yet are skipped and the Worker keeps holding sends.
+      - name: Set newsroom Worker secrets
+        working-directory: newsroom
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "79c65b21200c5c1e91850188a99eaccc"
+          X_ACCOUNT_ID: "2112198438175531008"
+          BRIDGE_DEDUPE_URL: ${{ secrets.BRIDGE_DEDUPE_URL }}
+          BRIDGE_DEDUPE_SECRET: ${{ secrets.BRIDGE_DEDUPE_SECRET }}
+          DEDUPE_PEER_KEY: ${{ secrets.DEDUPE_PEER_KEY }}
+        run: |
+          for name in X_ACCOUNT_ID BRIDGE_DEDUPE_URL BRIDGE_DEDUPE_SECRET DEDUPE_PEER_KEY; do
+            if [ -z "${!name}" ]; then echo "$name is not set on this repository; skipped."; continue; fi
+            printf '%s' "${!name}" | npx wrangler secret put "$name"
+          done

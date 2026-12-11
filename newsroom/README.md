@@ -76,6 +76,8 @@ Set these Worker secrets:
 
 No schema change: the check reads `approvals`, `x_distribution` and nothing new.
 
+**Without The Bridge.** `BRIDGE_PEER_DEDUPE = "off"` (in `wrangler.toml`) skips the Bridge lookup. With `DEDUPE_ENABLED = "true"` the newsroom then holds a send only when its own ledger already has the same post (another slug, same words within 30 days, approved, sending or sent) or when @deepclearance's last 100 posts on X already contain it (same Dispatch link or same words, links expanded; this read is best effort and never blocks a send if X refuses it). `BRIDGE_DEDUPE_URL` and `BRIDGE_DEDUPE_SECRET` are not needed. Any other value asks The Bridge as before.
+
 ## Live feed for The Bridge
 
 `GET /api/peer/x-feed` returns the last 50 @deepclearance posts, newest first, for The Bridge's private `/b/deepclearance` page: `{generated_at, posts:[{id, status, posted_at, text, url, x_post_id, image_url}]}`. Only posts already sent to X are listed; approved posts still waiting for a slot are left out. `status` is always `posted`, and `url` and `x_post_id` are set. `id` is the approval ref. `image_url` is always `null`: cards sit behind the editor sign-in.

@@ -17,7 +17,7 @@ const b64urlJson = (text) => JSON.parse(new TextDecoder().decode(b64urlBytes(tex
 
 async function accessKeys(domain) {
   if (certCache.domain === domain && certCache.keys && Date.now() - certCache.fetched < 3600_000) return certCache.keys;
-  const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, { redirect: "error" });
+  const response = await fetch(`https://${domain}/cdn-cgi/access/certs`, { redirect: "manual" });
   if (!response.ok) throw new Error("Cloudflare Access keys unavailable.");
   const { keys } = await response.json();
   certCache = { domain, keys, fetched: Date.now() };

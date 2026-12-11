@@ -37,7 +37,7 @@ function state(outcome, distribution) {
   return outcome === "uncertain" ? "uncertain" : null;
 }
 
-export async function localMatches(env, { text, url }, now = Date.now()) {
+export async function localMatches(env, { text, url }, now = Date.now(), exceptSlug = null) {
   const asked = fingerprint(text, url);
   if (!asked.slug && !asked.words) return [];
   const cutoff = new Date(now - WINDOW_DAYS * 86400_000).toISOString();
@@ -46,6 +46,7 @@ export async function localMatches(env, { text, url }, now = Date.now()) {
   ).bind(cutoff).all();
   const matches = [];
   for (const row of results) {
+    if (row.slug === exceptSlug) continue;
     const current = state(row.outcome, row.distribution);
     if (!current) continue;
     const mine = { ...fingerprint(row.text, null), slug: row.slug, at: row.decided_at };
@@ -53,6 +54,11 @@ export async function localMatches(env, { text, url }, now = Date.now()) {
   }
   return matches;
 }
+
+// BRIDGE_PEER_DEDUPE = "off": the newsroom decides from its own records (and @deepclearance's recent posts on X)
+// and never asks The Bridge, so a missing BRIDGE_DEDUPE_URL or BRIDGE_DEDUPE_SECRET holds nothing. Only the
+// exact value "off" turns the Bridge lookup off; unset or anything else keeps it on.
+export const bridgePeerOff = (env) => env.BRIDGE_PEER_DEDUPE === "off";
 
 // GET /api/peer/x-dedupe?text=…&url=… with header x-dedupe-key: DEDUPE_PEER_KEY. Read-only.
 export async function peerAuthorized(request, env) {
@@ -101,7 +107,7 @@ export async function askBridge(env, { text, url }) {
     const id = "msg_" + crypto.randomUUID().replace(/-/g, "");
     const timestamp = String(Math.floor(Date.now() / 1000));
     const response = await fetch(env.BRIDGE_DEDUPE_URL, {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+      method: "POST", redirect: "manual", signal: AbortSignal.timeout(8000),
       headers: { "content-type": "application/json", "webhook-id": id, "webhook-timestamp": timestamp,
         "webhook-signature": await signWebhook(env.BRIDGE_DEDUPE_SECRET, id, timestamp, body) },
       body,
