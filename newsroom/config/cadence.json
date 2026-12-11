@@ -1,11 +1,11 @@
 {
-  "_note": "Targets from /workspace/Marketing-Pack/_governance/2026-11-26/DC_CADENCE_RESEARCH.md (window 2026-11-19 20:00Z to 2026-11-26 18:59Z): Kalshi 60.4 originals/day, Polymarket 61.2, unusual_whales 35.5, KobeissiLetter 21.7, WatcherGuru 19.4, PolymarketIntel 12.4. Peaks 13-17 UTC, second bump 19-22 UTC; quiet 03-09 UTC. Override with CADENCE_JSON.",
-  "postsPerDay": 12,
-  "minGapMinutes": 20,
+  "_note": "Deep Clearance goes automatic at 24 posts a day (Josh, 2026-12-10 22:17 Paramaribo). Weighted to the 16:00-19:00 Paramaribo peak = 19-22 UTC: peak spacing is minGapMinutes, off-peak spacing is minGapMinutes x offPeakGapMultiplier, quiet 03-09 UTC (00:00-06:00 Paramaribo). Earlier targets: /workspace/Marketing-Pack/_governance/2026-11-26/DC_CADENCE_RESEARCH.md. Override with CADENCE_JSON.",
+  "postsPerDay": 24,
+  "minGapMinutes": 15,
   "maxPerHour": 4,
   "quietHoursUtc": [3, 9],
-  "peakWindowsUtc": [[13, 17], [19, 22]],
-  "offPeakGapMultiplier": 2,
+  "peakWindowsUtc": [[19, 22]],
+  "offPeakGapMultiplier": 3,
   "draftsPerRun": 3,
   "deployMinGapMinutes": 10,
   "leadMaxAgeHours": 24
