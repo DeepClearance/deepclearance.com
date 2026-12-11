@@ -12,7 +12,7 @@ export async function readLeadAccounts(env, accounts, primaryDomains, settings) 
     const params = new URLSearchParams({ max_results: "20", exclude: "retweets,replies", "tweet.fields": "created_at,entities" });
     if (since) params.set("since_id", since);
     const response = await fetch(`https://api.x.com/2/users/${account.id}/tweets?${params}`, {
-      headers: { authorization: `Bearer ${env.X_BEARER_TOKEN}` }, signal: AbortSignal.timeout(15000), redirect: "error",
+      headers: { authorization: `Bearer ${env.X_BEARER_TOKEN}` }, signal: AbortSignal.timeout(15000), redirect: "manual",
     });
     if (response.status === 429) break;
     if (!response.ok) continue;

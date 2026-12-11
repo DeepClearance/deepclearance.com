@@ -107,7 +107,7 @@ export async function askBridge(env, { text, url }) {
     const id = "msg_" + crypto.randomUUID().replace(/-/g, "");
     const timestamp = String(Math.floor(Date.now() / 1000));
     const response = await fetch(env.BRIDGE_DEDUPE_URL, {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+      method: "POST", redirect: "manual", signal: AbortSignal.timeout(8000),
       headers: { "content-type": "application/json", "webhook-id": id, "webhook-timestamp": timestamp,
         "webhook-signature": await signWebhook(env.BRIDGE_DEDUPE_SECRET, id, timestamp, body) },
       body,

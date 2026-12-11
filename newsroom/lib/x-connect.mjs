@@ -55,13 +55,13 @@ export async function startConnect(request, env, identity) {
 // description. Never a token, code, verifier or secret. Shown by GET /api/editor/x-connection as lastError.
 export const LAST_ERROR_KEY = "x_connect_error";
 
-async function noteFailure(env, reason, step, response) {
+async function noteFailure(env, reason, step, response, thrown = null) {
   let body = null;
   try { body = await response?.json(); } catch { /* not JSON */ }
   const text = (value) => (typeof value === "string" ? value.slice(0, 300) : undefined);
   await settingsStore(env).set(LAST_ERROR_KEY, JSON.stringify({
     at: new Date().toISOString(), reason, step, status: response ? response.status : null,
-    error: text(body?.error ?? body?.title), description: text(body?.error_description ?? body?.detail) ?? (response ? undefined : "No usable answer from X."),
+    error: text(body?.error ?? body?.title), description: text(body?.error_description ?? body?.detail) ?? (response ? undefined : thrown ? `The request to X failed: ${thrown.name}: ${thrown.message}`.slice(0, 300) : "No usable answer from X."),
   })).catch(() => {});
 }
 
@@ -89,8 +89,9 @@ export async function connectCallback(request, env) {
     method: "POST",
     headers: { authorization: clientAuth(env), "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: pending.redirect_uri, code_verifier: verifier, client_id: env.X_CLIENT_ID }),
-  }).catch(() => null);
-  if (!exchange?.ok) { await noteFailure(env, "exchange", "token", exchange); return fail("exchange"); }
+  }).catch((error) => error);
+  if (exchange instanceof Error) { await noteFailure(env, "exchange", "token", null, exchange); return fail("exchange"); }
+  if (!exchange.ok) { await noteFailure(env, "exchange", "token", exchange); return fail("exchange"); }
   const tokens = await exchange.json();
   if (!tokens.access_token) { await noteFailure(env, "exchange", "token-no-access-token", null); return fail("exchange"); }
   if (!tokens.refresh_token) { await noteFailure(env, "offline", "token-no-refresh-token", null); return fail("offline"); }
