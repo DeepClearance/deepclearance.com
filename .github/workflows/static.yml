@@ -4,6 +4,11 @@ on:
   push:
     branches: ["main"]
   workflow_dispatch:
+  # Rebuild every 10 minutes, 3 minutes after the newsroom cron (*/10), so editions the
+  # Worker published go live without a dispatch token. The newsroom posts an edition to X
+  # only after its page is live with the matching revision.
+  schedule:
+    - cron: "3-59/10 * * * *"
 
 permissions:
   contents: read
