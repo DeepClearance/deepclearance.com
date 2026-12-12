@@ -54,6 +54,8 @@ jobs:
       # Worker secrets kept in step with the repository. X_ACCOUNT_ID is the public numeric ID of
       # @deepclearance and pins Connect X and every send to that account. The duplicate-check values come
       # from repository secrets; any that are not set yet are skipped and the Worker keeps holding sends.
+      # GITHUB_PUBLISH_TOKEN (optional) must be scoped to this repository with Actions read/write; it lets
+      # the Worker dispatch static.yml right after publishing instead of waiting for the scheduled build.
       - name: Set newsroom Worker secrets
         working-directory: newsroom
         env:
@@ -63,8 +65,9 @@ jobs:
           BRIDGE_DEDUPE_URL: ${{ secrets.BRIDGE_DEDUPE_URL }}
           BRIDGE_DEDUPE_SECRET: ${{ secrets.BRIDGE_DEDUPE_SECRET }}
           DEDUPE_PEER_KEY: ${{ secrets.DEDUPE_PEER_KEY }}
+          GITHUB_PUBLISH_TOKEN: ${{ secrets.GITHUB_PUBLISH_TOKEN }}
         run: |
-          for name in X_ACCOUNT_ID BRIDGE_DEDUPE_URL BRIDGE_DEDUPE_SECRET DEDUPE_PEER_KEY; do
+          for name in X_ACCOUNT_ID BRIDGE_DEDUPE_URL BRIDGE_DEDUPE_SECRET DEDUPE_PEER_KEY GITHUB_PUBLISH_TOKEN; do
             if [ -z "${!name}" ]; then echo "$name is not set on this repository; skipped."; continue; fi
             printf '%s' "${!name}" | npx wrangler secret put "$name"
           done
