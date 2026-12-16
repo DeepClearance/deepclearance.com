@@ -35,9 +35,9 @@ export default function SiteHead({ dispatch }) {
       "@type": "Organization",
       "@id": orgId,
       name: SITE_NAME,
-      url: SITE_ORIGIN,
+      url: `${SITE_ORIGIN}/`,
       logo: ORG_LOGO,
-      sameAs: ["https://github.com/DeepClearance"],
+      sameAs: ["https://x.com/deepclearance", "https://github.com/DeepClearance"],
     },
     {
       "@type": "WebSite",

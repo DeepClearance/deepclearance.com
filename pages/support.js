@@ -39,7 +39,7 @@ export default function Support() {
       <div className="container">
         <header className="page-head">
           <p className="page-kicker">Contact</p>
-          <h1>Support</h1>
+          <h1>Help and contact</h1>
           <p className="page-lede">
             Billing, keys, and checkout. Private. We reply by email.
           </p>
