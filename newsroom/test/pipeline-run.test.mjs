@@ -14,7 +14,7 @@ const FEED = `<rss><channel>
 const LLM_REPLY = {
   slug: "sec-charges-example-corp", title: "SEC charges Example Corp. over reserve disclosures", summary: "The SEC filed charges today.",
   paragraphs: ["The Securities and Exchange Commission charged Example Corp. with misleading investors about its reserves."],
-  xCopy: "The SEC charged Example Corp. with misleading investors about its reserves, according to the agency's release.",
+  xCopy: "The US securities regulator charged Example Corp. with misleading investors about its reserves, according to the agency's release.",
   claims: [{ claim: "The SEC charged Example Corp.", quote: "today charged Example Corp. with misleading investors", sourceUrl: SOURCE_URL }],
   limits: "The release states allegations; no court has ruled.",
 };

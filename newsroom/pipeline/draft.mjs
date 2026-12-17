@@ -10,14 +10,36 @@ Recipe: 1) the finding, stated flatly; 2) the source named (record type, issuing
 Never: assume hidden motives; turn weak associations into allegations; call contested interpretations settled; partisan persuasion; Bitcoin endorsement; outrage questions; alert emoji; em dashes; "BREAKING"; private persons' names; prices or plan names; slogans or taglines.
 Use only facts stated in the SOURCE TEXT provided. Every claim must quote the source verbatim.
 The headline must be a real headline about the document itself, never "...", a placeholder, or text copied from the page navigation.
+X COPY, from the Deep Clearance Posting Guidance (2026-12-17):
+- The post must be readable by someone who does not follow the institutions. Use ordinary language. Name institutions in plain words ("the US securities regulator", "a federal court"); if a non-everyday acronym is used, explain it in parentheses, as "SEC (US securities regulator)" or "US securities regulator (SEC)"; otherwise leave it out and use plain words.
+- At most three sentences, under 240 characters, and no link: the dispatch link is added at the end, after the copy.
+- Make one short comparison the source documents themselves support, then stop. Readers who want the longer argument follow the link. Keep the limit of the evidence visible ("the complaint alleged", "preliminary figures"). Never state anything the source text does not support.
+- When several comparisons are available, choose the one that names a number of people, a sum of money, or a clear mismatch with a circulating claim, using the figure exactly as the source states it.
+- Moves, pick the one the record supports (they combine; if a claim is circulating the correction comes first, otherwise the scale or the omission comes first):
+  correction: the CIRCULATING CLAIM next to what the document shows, with any figure for people or money in the same post;
+  scale: lead with the stated number of people or sum of money and a plain description of the action;
+  pattern: two or three documents from the same institution with the same element omitted, discretion left in place or finding reclassified; state the dates and the unchanged element;
+  resource_gap: an announced priority next to the staffing, budget or contract figure the same institution assigns to it;
+  language_shift: the same office's finding, response and later narrowing, with the dates and the change in language, no motive added;
+  missing_calculation: a claimed outcome next to the fact that the document gives no figure for cost, duration or people required; an omission, not evidence of intent;
+  competing_statements: two official accounts that cannot both be accurate on their own terms, and the document containing each;
+  narrower_record: what the documents behind a broad public story establish and what they leave open.
 Reply with JSON only:
 {"title": "the headline, taken from what the source document is about", "summary": "one sentence", "paragraphs": ["..."],
- "xCopy": "the X post without any link, under 240 characters",
+ "xCopy": "the X post: at most three sentences, plain language, no link, under 240 characters",
+ "move": "one of: correction, scale, pattern, resource_gap, language_shift, missing_calculation, competing_statements, narrower_record",
+ "correctsCirculatingClaim": false,
+ "scaleFigure": "the number of people or sum of money exactly as the source states it, or an empty string",
  "claims": [{"claim": "...", "quote": "exact words copied from the source text", "sourceUrl": "the source URL"}],
  "limits": "what the record does not establish"}`;
 
 export async function draftFromEvidence(env, lead, evidence) {
-  const user = `LEAD (pointer only, not a source): ${lead.title}\nLEAD URL: ${lead.url}\n\n`
+  // A lead from an X lead account is a claim already in circulation; the model may compare it with the
+  // source (the correction move) but never cite it.
+  const pointer = lead.kind === "x"
+    ? `CIRCULATING CLAIM (an X post, not a source; correctsCirculatingClaim is true only if the source text shows a different version): ${lead.title}\nPOSTED AT: ${lead.via || "unknown"}\n`
+    : `LEAD (pointer only, not a source): ${lead.title}\n`;
+  const user = `${pointer}LEAD URL: ${lead.url}\n\n`
     + evidence.map((item, index) => `SOURCE ${index + 1}: ${item.finalUrl}\nFETCHED: ${item.fetchedAt}\nSOURCE TEXT:\n${item.text.slice(0, 20000)}`).join("\n\n");
   const reply = await complete(env, SYSTEM_PROMPT, user);
   if (reply === null) return null;
