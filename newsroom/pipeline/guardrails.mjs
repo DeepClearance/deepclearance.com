@@ -1,6 +1,7 @@
 import { checkPost, composePost } from "../lib/x-text.mjs";
 import { isPrimaryUrl } from "./config.mjs";
 import { normalizeForQuote } from "./evidence.mjs";
+import { fillerReason, homepageLinkIn, isPlaceholderTitle } from "./quality.mjs";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -27,6 +28,10 @@ export function checkDraft(draft, evidence, config) {
   const slug = String(draft?.slug || "");
   if (!slugPattern.test(slug) || slug.length > 100) reasons.push("Invalid slug.");
   for (const field of ["title", "summary", "xCopy"]) if (!draft?.[field]) reasons.push(`Missing ${field}.`);
+  if (draft?.title && isPlaceholderTitle(draft.title)) reasons.push("Placeholder title.");
+  const filler = fillerReason({ url: claims.find((claim) => claim.primary)?.sourceUrl || "", title: draft?.title, summary: draft?.summary });
+  if (filler) reasons.push("Filler: " + filler + ".");
+  if (homepageLinkIn(draft?.xCopy)) reasons.push("X copy links to a site homepage, not the source.");
   if (!Array.isArray(draft?.paragraphs) || !draft.paragraphs.length) reasons.push("Missing article text.");
   const everything = [draft?.title, draft?.summary, draft?.xCopy, ...(draft?.paragraphs || [])].join("\n").toLowerCase();
   for (const term of config.blocklist) if (everything.includes(term.toLowerCase())) reasons.push(`Blocked term: ${term}`);

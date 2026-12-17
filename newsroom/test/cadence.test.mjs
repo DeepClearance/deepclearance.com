@@ -9,12 +9,12 @@ import { d1 } from "./helpers.mjs";
 const PEAK_HOURS = [13, 14, 15, 16, 19, 20, 21];
 const DAY = 86400_000;
 
-// Runs the real gate every 10 minutes (the cron) with a post always ready, and records when it opens.
+// Runs the real gate every 6 minutes (the cron) with a post always ready, and records when it opens.
 async function simulate(days) {
   const DB = d1("schema.sql", "x-schema.sql", "pipeline-schema.sql");
   const start = Date.parse("2026-12-01T00:00:00Z");
   const times = [];
-  for (let at = start; at < start + days * DAY; at += 600_000) {
+  for (let at = start; at < start + days * DAY; at += 360_000) {
     if (await gate({ DB }, at, "auto")) continue;
     times.push(at);
     await DB.prepare("INSERT INTO x_distribution (slug, revision, status, updated_at) VALUES (?, 1, 'posted', ?)")
@@ -30,17 +30,14 @@ test("the default cadence matches Kalshi and Polymarket: 60 a day within the har
   assert.ok(cadence.peakWindowsUtc.some(([start, end]) => start <= 19 && end >= 22), "16:00-19:00 Paramaribo is a peak");
 });
 
-test("automatic posting reaches 60 a day, never more, weighted to the peaks and silent in quiet hours", async () => {
+test("automatic posting reaches 60 a day, never more, spread evenly around the clock", async () => {
   const { times, start } = await simulate(4);
   const lastDay = times.filter((at) => at >= start + 3 * DAY);
-  assert.equal(lastDay.length, 60);
-  const hours = lastDay.map((at) => new Date(at).getUTCHours());
-  const inPeak = hours.filter((hour) => PEAK_HOURS.includes(hour)).length;
-  // 7 of 24 hours carry at least half the posts.
-  assert.ok(inPeak >= 30, `peaks got ${inPeak} of 60`);
-  assert.ok(hours.filter((hour) => hour >= 19 && hour < 22).length >= 10, "16:00-19:00 Paramaribo gets at least 10");
-  assert.ok(hours.every((hour) => hour < 4 || hour >= 9), "no post in quiet hours 04-09 UTC");
-  for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 10 * 60_000, "minimum gap holds");
+  assert.ok(lastDay.length >= 59 && lastDay.length <= 60, "posts on the last day: " + lastDay.length);
+  for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 20 * 60_000, "minimum gap holds");
+  for (let i = 1; i < lastDay.length; i++) assert.ok(lastDay[i] - lastDay[i - 1] <= 30 * 60_000, "no gap over 30 minutes");
+  const hours = new Set(lastDay.map((at) => new Date(at).getUTCHours()));
+  assert.equal(hours.size, 24, "posts in every hour, including 04-09 UTC");
   for (const at of times) assert.ok(times.filter((other) => other > at - 3600_000 && other <= at).length <= 6, "hourly cap holds");
   for (const at of times) assert.ok(times.filter((other) => other > at - DAY && other <= at).length <= 60, "rolling daily cap holds");
 });

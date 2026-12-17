@@ -9,6 +9,7 @@ import { fetchEvidence } from "./evidence.mjs";
 import { fetchFeed } from "./feeds.mjs";
 import { checkDraft } from "./guardrails.mjs";
 import { llmConfigured } from "./llm.mjs";
+import { chooseSlug, cleanTitle, fillerReason, isPlaceholderTitle } from "./quality.mjs";
 import { gate, killSwitchOn } from "./scheduler.mjs";
 import { settingsStore } from "./settings.mjs";
 import { readLeadAccounts } from "./x-leads.mjs";
@@ -20,7 +21,7 @@ const paramariboDate = (ms) => new Date(ms - 3 * 3600_000).toISOString().slice(0
 export async function monitor(env, now) {
   const config = loadConfig(env);
   const settings = settingsStore(env);
-  const report = { feeds: 0, feedErrors: [], newLeads: 0 };
+  const report = { feeds: 0, feedErrors: [], newLeads: 0, filler: 0 };
   const candidates = [];
   // Round robin: at most feedsPerRun feeds per run (default 12), so a long source list stays within the
   // Worker's per-run fetch budget. Every feed is still read every ceil(sources / feedsPerRun) runs.
@@ -46,6 +47,9 @@ export async function monitor(env, now) {
   for (const lead of candidates) {
     if (lead.publishedAt && Date.parse(lead.publishedAt) < maxAge) continue;
     if (!isPrimaryUrl(lead.url, config.primaryDomains)) continue;
+    // Routine notices (stats calendars, pre-release lists, firing times, transparency returns) and
+    // homepage-only links never become leads.
+    if (fillerReason(lead)) { report.filler++; continue; }
     if (await storeLead(env, lead, now)) report.newLeads++;
   }
   return report;
@@ -67,15 +71,22 @@ export async function draftLeads(env, now) {
   const config = loadConfig(env);
   const { results } = await env.DB.prepare("SELECT * FROM leads WHERE status = 'new' ORDER BY id DESC LIMIT ?")
     .bind(config.cadence.draftsPerRun).all();
-  const report = { drafted: 0, blocked: 0, failed: 0 };
+  const report = { drafted: 0, blocked: 0, failed: 0, filler: 0 };
   for (const lead of results) {
     const mark = (status, reason = null) => env.DB.prepare("UPDATE leads SET status = ?, reason = ? WHERE id = ?").bind(status, reason, lead.id).run();
     try {
+      // Leads stored before the filler filter existed are skipped here, before any model call.
+      const leadFiller = fillerReason({ url: lead.url, title: lead.title, summary: lead.summary });
+      if (leadFiller) { await mark("skipped", "filler: " + leadFiller); report.filler++; continue; }
       const evidence = [await fetchEvidence(lead.url, () => new Date(now))];
       if (!evidence[0].ok || !evidence[0].text) { await mark("skipped", evidence[0].unavailableReason || `source returned ${evidence[0].status}`); continue; }
       const draft = await draftFromEvidence(env, lead, evidence);
       if (!draft) { await mark("skipped", "no LLM configured"); continue; }
+      // The slug comes from the headline, not the model (see quality.mjs).
+      draft.title = cleanTitle(draft.title);
+      draft.slug = chooseSlug(draft.slug, draft.title);
       const check = checkDraft(draft, evidence, config);
+      if (!draft.slug) { check.reasons.push("No usable slug from the title."); check.ok = false; }
       const slug = await uniqueSlug(env, check.ok ? draft.slug : `blocked-${lead.id}`);
       const article = {
         slug, title: String(draft.title).slice(0, 240), summary: String(draft.summary).slice(0, 500), date: paramariboDate(now),
@@ -133,9 +144,25 @@ export async function autoAdvance(env, now) {
     .bind(new Date(now - 86400_000).toISOString()).first()).n;
   // Fresh drafts only: younger than draftMaxAgeHours and drafted after AUTO_DRAFTS_AFTER (clears an old backlog).
   const cutoff = Math.max(now - cadence.draftMaxAgeHours * 3600_000, Date.parse(env.AUTO_DRAFTS_AFTER || "") || 0);
-  const next = await env.DB.prepare("SELECT slug FROM pipeline_items WHERE status = 'drafted' AND created_at >= ? ORDER BY created_at DESC LIMIT 1")
-    .bind(new Date(cutoff).toISOString()).first();
-  if (next && publishedToday < cadence.postsPerDay) {
+  // Newest fresh draft first, skipping drafts that are filler or have a placeholder title (drafted
+  // before the content checks existed). Skipped ones are marked blocked so they are not picked again.
+  let next = null;
+  if (publishedToday < cadence.postsPerDay) {
+    const { results: candidates } = await env.DB.prepare(
+      "SELECT p.slug, p.payload, l.url AS lead_url, l.title AS lead_title FROM pipeline_items p LEFT JOIN leads l ON l.id = p.lead_id WHERE p.status = 'drafted' AND p.created_at >= ? ORDER BY p.created_at DESC LIMIT 50",
+    ).bind(new Date(cutoff).toISOString()).all();
+    for (const candidate of candidates) {
+      const article = JSON.parse(candidate.payload);
+      const filler = fillerReason({ url: candidate.lead_url || article.sources?.[0]?.url || "",
+        title: [candidate.lead_title, article.title].filter(Boolean).join(" "), summary: article.summary });
+      const reason = isPlaceholderTitle(article.title) ? "placeholder title" : filler;
+      if (!reason) { next = candidate; break; }
+      await env.DB.prepare("UPDATE pipeline_items SET status = 'blocked', reasons = ?, updated_at = ? WHERE slug = ? AND status = 'drafted'")
+        .bind(JSON.stringify(["Filler: " + reason + "."]), new Date(now).toISOString(), candidate.slug).run();
+      report.fillerSkipped = [...(report.fillerSkipped || []), candidate.slug];
+    }
+  }
+  if (next) {
     const draft = await env.DB.prepare("SELECT revision, content FROM editions WHERE slug = ? ORDER BY revision DESC LIMIT 1").bind(next.slug).first();
     const result = await env.DB.prepare(
       "INSERT INTO editions (slug, revision, published, content) SELECT ?, ?, 1, ? WHERE ? = (SELECT MAX(revision) FROM editions WHERE slug = ?)",
