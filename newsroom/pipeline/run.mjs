@@ -10,6 +10,7 @@ import { fetchFeed } from "./feeds.mjs";
 import { checkDraft } from "./guardrails.mjs";
 import { llmConfigured } from "./llm.mjs";
 import { chooseSlug, cleanTitle, fillerReason, isPlaceholderTitle } from "./quality.mjs";
+import { byPriority, draftPriority, rankLeads } from "./priority.mjs";
 import { gate, killSwitchOn } from "./scheduler.mjs";
 import { settingsStore } from "./settings.mjs";
 import { readLeadAccounts } from "./x-leads.mjs";
@@ -65,12 +66,15 @@ async function uniqueSlug(env, slug) {
   throw new Error("No free slug.");
 }
 
-// 2. Draft: newest leads first, at most draftsPerRun. No LLM key means no drafts.
+// 2. Draft: at most draftsPerRun fresh leads, ranked by the Posting Guidance reach order (priority.mjs),
+// newest first within a tier. Leads first seen more than leadMaxAgeHours ago are not drafted.
+// No LLM key means no drafts.
 export async function draftLeads(env, now) {
   if (!llmConfigured(env)) return { drafted: 0, blocked: 0, skipped: "no LLM configured" };
   const config = loadConfig(env);
-  const { results } = await env.DB.prepare("SELECT * FROM leads WHERE status = 'new' ORDER BY id DESC LIMIT ?")
-    .bind(config.cadence.draftsPerRun).all();
+  const { results: pool } = await env.DB.prepare("SELECT * FROM leads WHERE status = 'new' AND seen_at >= ? ORDER BY id DESC LIMIT 100")
+    .bind(new Date(now - config.cadence.leadMaxAgeHours * 3600_000).toISOString()).all();
+  const results = rankLeads(pool).slice(0, config.cadence.draftsPerRun);
   const report = { drafted: 0, blocked: 0, failed: 0, filler: 0 };
   for (const lead of results) {
     const mark = (status, reason = null) => env.DB.prepare("UPDATE leads SET status = ?, reason = ? WHERE id = ?").bind(status, reason, lead.id).run();
@@ -94,6 +98,7 @@ export async function draftLeads(env, now) {
         sources: [...new Map(check.claims.filter((c) => c.primary).map((c) => [c.sourceUrl, { title: `${lead.source_id} · ${(c.fetchedAt || "").slice(0, 10)}`, url: c.sourceUrl }])).values()],
         updates: [], xCopy: String(draft.xCopy || "").slice(0, 3000), draftXCopy: String(draft.xCopy || "").slice(0, 3000),
         claims: check.claims, limits: String(draft.limits || "").slice(0, 2000), image: null,
+        priority: draftPriority(draft, lead, check.claims),
         pipeline: { leadId: lead.id, leadUrl: lead.url, via: lead.via, sourceId: lead.source_id, draftedAt: new Date(now).toISOString(), model: `${env.LLM_PROVIDER}:${env.LLM_MODEL}` },
       };
       const cardWarning = check.ok ? await attachGeneratedCard(env, article) : null;
@@ -144,15 +149,21 @@ export async function autoAdvance(env, now) {
     .bind(new Date(now - 86400_000).toISOString()).first()).n;
   // Fresh drafts only: younger than draftMaxAgeHours and drafted after AUTO_DRAFTS_AFTER (clears an old backlog).
   const cutoff = Math.max(now - cadence.draftMaxAgeHours * 3600_000, Date.parse(env.AUTO_DRAFTS_AFTER || "") || 0);
-  // Newest fresh draft first, skipping drafts that are filler or have a placeholder title (drafted
-  // before the content checks existed). Skipped ones are marked blocked so they are not picked again.
+  // Fresh drafts in Posting Guidance reach order (priority.mjs), newest first within a tier. Drafts made
+  // before priorities were stored are scored from their X copy and lead. Drafts that are filler or have a
+  // placeholder title (drafted before the content checks existed) are marked blocked so they are not picked again.
   let next = null;
   if (publishedToday < cadence.postsPerDay) {
     const { results: candidates } = await env.DB.prepare(
-      "SELECT p.slug, p.payload, l.url AS lead_url, l.title AS lead_title FROM pipeline_items p LEFT JOIN leads l ON l.id = p.lead_id WHERE p.status = 'drafted' AND p.created_at >= ? ORDER BY p.created_at DESC LIMIT 50",
+      "SELECT p.slug, p.payload, p.created_at, l.url AS lead_url, l.title AS lead_title, l.kind AS lead_kind FROM pipeline_items p LEFT JOIN leads l ON l.id = p.lead_id WHERE p.status = 'drafted' AND p.created_at >= ? ORDER BY p.created_at DESC LIMIT 50",
     ).bind(new Date(cutoff).toISOString()).all();
-    for (const candidate of candidates) {
+    const ranked = candidates.map((candidate) => {
       const article = JSON.parse(candidate.payload);
+      const priority = article.priority?.tier ? article.priority
+        : draftPriority({ xCopy: article.xCopy }, { kind: candidate.lead_kind }, article.claims);
+      return { candidate, article, priority, at: Date.parse(candidate.created_at) || 0 };
+    }).sort(byPriority);
+    for (const { candidate, article } of ranked) {
       const filler = fillerReason({ url: candidate.lead_url || article.sources?.[0]?.url || "",
         title: [candidate.lead_title, article.title].filter(Boolean).join(" "), summary: article.summary });
       const reason = isPlaceholderTitle(article.title) ? "placeholder title" : filler;

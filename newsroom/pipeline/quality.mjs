@@ -86,3 +86,53 @@ export function chooseSlug(modelSlug, title) {
   if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 100 && slugMatchesTitle(slug, title)) return slug;
   return slugFromTitle(cleanTitle(title));
 }
+
+// Posting Guidance (2026-12-17) length limit: three sentences is the scannable upper bound for X copy.
+// URLs, decimals ($1.5M, 97.7%), initials (H.R., U.S., Hans K. Hernandez) and common abbreviations
+// do not end a sentence.
+export const X_MAX_SENTENCES = 3;
+const ABBREVIATIONS = ["No", "Nos", "Inc", "Corp", "Co", "Ltd", "Jr", "Sr", "Mr", "Mrs", "Ms", "Dr", "St", "Gov", "Sen", "Rep", "Dept",
+  "Gen", "Col", "Lt", "Sgt", "Capt", "Prof", "Ave", "Fig", "approx", "est", "etc", "vs", "v", "Jan", "Feb", "Mar", "Apr", "Jun", "Jul",
+  "Aug", "Sep", "Sept", "Oct", "Nov", "Dec"];
+const abbreviationPattern = new RegExp("\\b(" + ABBREVIATIONS.join("|") + ")\\.", "g");
+
+export function sentenceCount(text) {
+  const value = String(text ?? "")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/(\d)\.(\d)/g, "$1$2")
+    .replace(/\b(?:[A-Za-z]\.){2,}/g, (match) => match.replace(/\./g, ""))
+    .replace(/\b[A-Z]\.(?=\s+[A-Z][a-z])/g, (match) => match.slice(0, -1))
+    .replace(abbreviationPattern, "$1");
+  return value.split(/[.!?]+["'\u201d\u2019)\]]*(?=\s|$)/).filter((part) => /[\p{L}\p{N}]/u.test(part)).length;
+}
+
+// Posting Guidance language rule: an acronym appears only after a plain description, or not at all.
+// Allowed: everyday acronyms, an acronym in brackets after its description, "Office of X, or OX",
+// "OX, the Office of X", and Roman numerals. Dotted forms (U.S., H.R.) are not acronyms here.
+const EVERYDAY_ACRONYMS = new Set(["US", "USA", "UK", "EU", "UN", "CEO", "AI", "GDP", "TV", "ID", "DNA", "HIV", "AIDS", "COVID", "NATO",
+  "FBI", "CIA", "NASA", "LLC", "PLC", "AM", "PM", "OK"]);
+const SMALL_WORDS = new Set(["of", "and", "the", "for", "on", "in", "to", "or", "&", "a", "an"]);
+const initials = (words) => words.filter((word) => !SMALL_WORDS.has(word.toLowerCase())).map((word) => word[0].toUpperCase()).join("");
+
+function describedNextTo(acronym, text, index, length) {
+  const letters = acronym.length;
+  const before = text.slice(0, index).replace(/[(,]\s*$/, "").replace(/\s+or\s*$/i, "").split(/[^A-Za-z&'-]+/).filter(Boolean);
+  const after = text.slice(index + length).replace(/^\)?\s*,?\s*(?:the\s+)?/i, "").split(/[^A-Za-z&'-]+/).filter(Boolean);
+  const lastWords = [];
+  for (let i = before.length - 1; i >= 0 && initials(lastWords).length < letters; i--) lastWords.unshift(before[i]);
+  const firstWords = [];
+  for (let i = 0; i < after.length && initials(firstWords).length < letters; i++) firstWords.push(after[i]);
+  return initials(lastWords) === acronym || initials(firstWords) === acronym;
+}
+
+export function unexplainedAcronyms(text) {
+  const value = String(text ?? "").replace(/https?:\/\/\S+/g, " ");
+  const found = new Map();
+  for (const match of value.matchAll(/\b([A-Z][A-Z0-9&]*[A-Z0-9])s?\b/g)) {
+    const acronym = match[1];
+    if ((acronym.match(/[A-Z]/g) || []).length < 2 || EVERYDAY_ACRONYMS.has(acronym) || /^[IVXLC]+$/.test(acronym)) continue;
+    const explained = value.includes("(" + acronym + ")") || describedNextTo(acronym, value, match.index, match[0].length);
+    found.set(acronym, Boolean(found.get(acronym)) || explained);
+  }
+  return [...found].filter(([, explained]) => !explained).map(([acronym]) => acronym);
+}
