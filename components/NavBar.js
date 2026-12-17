@@ -8,7 +8,7 @@ import {
 import SiteBrand from "./SiteBrand";
 
 const NAV_LINKS = [
-  { href: "/", title: "Overview" },
+  { href: "/", title: "Deep Clearance" },
   { href: "/dispatches/", title: "Dispatches" },
   { href: "/methodology/", title: "Methodology" },
   { href: "/docs/", title: "Docs" },
