@@ -21,7 +21,8 @@ bucket_name = "deep-clearance-newsroom-media"
 
 # Pipeline: monitor sources, draft, dispatch scheduled posts and (only in auto mode) publish and post.
 [triggers]
-crons = ["*/10 * * * *"]
+# Every 6 minutes: with minGapMinutes 20 this posts every 24 minutes, 60 a day (see config/cadence.json).
+crons = ["*/6 * * * *"]
 
 [vars]
 # Cloudflare Access (recommended). Team domain like "yourteam.cloudflareaccess.com" and the app's AUD tag.

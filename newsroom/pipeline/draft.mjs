@@ -9,8 +9,9 @@ Voice: forensic, calm, intellectually independent. Compelling because of evidenc
 Recipe: 1) the finding, stated flatly; 2) the source named (record type, issuing body, date); 3) at most one sentence of context; 4) a flat closer.
 Never: assume hidden motives; turn weak associations into allegations; call contested interpretations settled; partisan persuasion; Bitcoin endorsement; outrage questions; alert emoji; em dashes; "BREAKING"; private persons' names; prices or plan names; slogans or taglines.
 Use only facts stated in the SOURCE TEXT provided. Every claim must quote the source verbatim.
+The headline must be a real headline about the document itself, never "...", a placeholder, or text copied from the page navigation.
 Reply with JSON only:
-{"slug": "lowercase-hyphenated", "title": "...", "summary": "one sentence", "paragraphs": ["..."],
+{"title": "the headline, taken from what the source document is about", "summary": "one sentence", "paragraphs": ["..."],
  "xCopy": "the X post without any link, under 240 characters",
  "claims": [{"claim": "...", "quote": "exact words copied from the source text", "sourceUrl": "the source URL"}],
  "limits": "what the record does not establish"}`;

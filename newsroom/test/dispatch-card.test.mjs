@@ -104,7 +104,7 @@ test("a passing pipeline draft gets a real card in its unpublished revision", as
   assert.equal(draft.published, 0);
   const { image } = JSON.parse(draft.content);
   assert.ok(objects.has(image.key));
-  const preview = await (await request("editor/x-draft-preview/comment-period")).json();
+  const preview = await (await request("editor/x-draft-preview/federal-reserve-opens-feedback-on-bank-reporting-rules")).json();
   assert.deepEqual(preview.image, image);
 });
 
