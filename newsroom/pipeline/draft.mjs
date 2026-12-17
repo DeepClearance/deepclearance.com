@@ -11,7 +11,7 @@ Never: assume hidden motives; turn weak associations into allegations; call cont
 Use only facts stated in the SOURCE TEXT provided. Every claim must quote the source verbatim.
 The headline must be a real headline about the document itself, never "...", a placeholder, or text copied from the page navigation.
 X COPY, from the Deep Clearance Posting Guidance (2026-12-17):
-- The post must be readable by someone who does not follow the institutions. Use ordinary language. Name institutions in plain words ("the US securities regulator", "a federal court"); an acronym appears only right after its plain description, or not at all.
+- The post must be readable by someone who does not follow the institutions. Use ordinary language. Name institutions in plain words ("the US securities regulator", "a federal court"); if a non-everyday acronym is used, explain it in parentheses, as "SEC (US securities regulator)" or "US securities regulator (SEC)"; otherwise leave it out and use plain words.
 - At most three sentences, under 240 characters, and no link: the dispatch link is added at the end, after the copy.
 - Make one short comparison the source documents themselves support, then stop. Readers who want the longer argument follow the link. Keep the limit of the evidence visible ("the complaint alleged", "preliminary figures"). Never state anything the source text does not support.
 - When several comparisons are available, choose the one that names a number of people, a sum of money, or a clear mismatch with a circulating claim, using the figure exactly as the source states it.

@@ -104,8 +104,25 @@ test("draft priority: a correction counts only for a circulating claim; scale on
   assert.deepEqual([b, a, c].sort(byPriority), [c, a, b]);
 });
 
+test("acronyms explained in parentheses pass in either order; bare acronyms are blocked (Josh, 20:26)", () => {
+  for (const text of [
+    "SEC (US securities regulator) obtains final judgment against a former adviser",
+    "US securities regulator (SEC) obtains final judgment against a former adviser",
+    "OCC (federal bank regulator): 97.7% of mortgages current and performing",
+    "The federal bank regulator (OCC) reported 97.7% of mortgages current",
+    "SECs (US securities regulators) do not apply here",
+  ]) assert.deepEqual(unexplainedAcronyms(text), [], text);
+  for (const text of ["SEC obtains final judgment", "SEC (2026) report", "SEC () said", "SEC (SEC) said"]) {
+    assert.deepEqual(unexplainedAcronyms(text), ["SEC"], text);
+  }
+  assert.deepEqual(checkDraft({ ...good, xCopy: "SEC (US securities regulator) charged Example Corp. with misleading investors." }, evidence, config).reasons, []);
+  assert.deepEqual(checkDraft({ ...good, xCopy: "The US securities regulator (SEC) charged Example Corp. with misleading investors." }, evidence, config).reasons, []);
+  assert.ok(checkDraft({ ...good, xCopy: "SEC charged Example Corp. with misleading investors." }, evidence, config).reasons
+    .includes("X copy uses an acronym without a plain description: SEC."));
+});
+
 test("prompt: posting guidance rules and structured move metadata", () => {
-  for (const rule of ["At most three sentences", "an acronym appears only right after its plain description, or not at all",
+  for (const rule of ["At most three sentences", "if a non-everyday acronym is used, explain it in parentheses",
     "no link: the dispatch link is added at the end", "Never state anything the source text does not support",
     "a number of people, a sum of money, or a clear mismatch with a circulating claim", "\"move\"", "\"correctsCirculatingClaim\"", "\"scaleFigure\""]) {
     assert.ok(SYSTEM_PROMPT.includes(rule), rule);

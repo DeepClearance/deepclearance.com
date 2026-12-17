@@ -106,9 +106,11 @@ export function sentenceCount(text) {
   return value.split(/[.!?]+["'\u201d\u2019)\]]*(?=\s|$)/).filter((part) => /[\p{L}\p{N}]/u.test(part)).length;
 }
 
-// Posting Guidance language rule: an acronym appears only after a plain description, or not at all.
-// Allowed: everyday acronyms, an acronym in brackets after its description, "Office of X, or OX",
-// "OX, the Office of X", and Roman numerals. Dotted forms (U.S., H.R.) are not acronyms here.
+// Posting Guidance language rule (Josh, 2026-12-17 20:26 Paramaribo: "explain the acronym in ()"):
+// a non-everyday acronym must be explained in parentheses, either "SEC (US securities regulator)" or
+// "US securities regulator (SEC)", or left out for plain words. Also allowed: everyday acronyms,
+// "Office of X, or OX", a description whose initials spell the acronym, and Roman numerals.
+// Dotted forms (U.S., H.R.) are not acronyms here.
 const EVERYDAY_ACRONYMS = new Set(["US", "USA", "UK", "EU", "UN", "CEO", "AI", "GDP", "TV", "ID", "DNA", "HIV", "AIDS", "COVID", "NATO",
   "FBI", "CIA", "NASA", "LLC", "PLC", "AM", "PM", "OK"]);
 const SMALL_WORDS = new Set(["of", "and", "the", "for", "on", "in", "to", "or", "&", "a", "an"]);
@@ -125,13 +127,28 @@ function describedNextTo(acronym, text, index, length) {
   return initials(lastWords) === acronym || initials(firstWords) === acronym;
 }
 
+// "SEC (US securities regulator)": the brackets right after the acronym hold plain words.
+function explainedInBrackets(text, index, length) {
+  const match = text.slice(index + length).match(/^s?\s*\(([^()]*)\)/);
+  return Boolean(match) && /\p{Ll}{2,}/u.test(match[1]);
+}
+
+// "(SEC)" explains the acronym only when plain words come right before it; "SEC (SEC)" explains nothing.
+function explainedAfterDescription(acronym, value) {
+  for (const match of value.matchAll(new RegExp("\\(" + acronym + "\\)", "g"))) {
+    if (/\p{Ll}{2,}[^()]*$/u.test(value.slice(0, match.index))) return true;
+  }
+  return false;
+}
+
 export function unexplainedAcronyms(text) {
   const value = String(text ?? "").replace(/https?:\/\/\S+/g, " ");
   const found = new Map();
   for (const match of value.matchAll(/\b([A-Z][A-Z0-9&]*[A-Z0-9])s?\b/g)) {
     const acronym = match[1];
     if ((acronym.match(/[A-Z]/g) || []).length < 2 || EVERYDAY_ACRONYMS.has(acronym) || /^[IVXLC]+$/.test(acronym)) continue;
-    const explained = value.includes("(" + acronym + ")") || describedNextTo(acronym, value, match.index, match[0].length);
+    const explained = explainedAfterDescription(acronym, value) || explainedInBrackets(value, match.index, match[0].length)
+      || describedNextTo(acronym, value, match.index, match[0].length);
     found.set(acronym, Boolean(found.get(acronym)) || explained);
   }
   return [...found].filter(([, explained]) => !explained).map(([acronym]) => acronym);
