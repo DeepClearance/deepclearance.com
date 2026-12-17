@@ -65,7 +65,7 @@ jobs:
           BRIDGE_DEDUPE_URL: ${{ secrets.BRIDGE_DEDUPE_URL }}
           BRIDGE_DEDUPE_SECRET: ${{ secrets.BRIDGE_DEDUPE_SECRET }}
           DEDUPE_PEER_KEY: ${{ secrets.DEDUPE_PEER_KEY }}
-          GITHUB_PUBLISH_TOKEN: ${{ secrets.GITHUB_PUBLISH_TOKEN }}
+          GITHUB_PUBLISH_TOKEN: ${{ secrets.DC_PUBLISH_TOKEN }}
         run: |
           for name in X_ACCOUNT_ID BRIDGE_DEDUPE_URL BRIDGE_DEDUPE_SECRET DEDUPE_PEER_KEY GITHUB_PUBLISH_TOKEN; do
             if [ -z "${!name}" ]; then echo "$name is not set on this repository; skipped."; continue; fi
