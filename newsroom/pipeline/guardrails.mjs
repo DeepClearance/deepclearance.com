@@ -1,7 +1,7 @@
 import { checkPost, composePost } from "../lib/x-text.mjs";
 import { isPrimaryUrl } from "./config.mjs";
 import { normalizeForQuote } from "./evidence.mjs";
-import { fillerReason, homepageLinkIn, substanceReason, isPlaceholderTitle, sentenceCount, unexplainedAcronyms, X_MAX_SENTENCES } from "./quality.mjs";
+import { fillerReason, homepageLinkIn, substanceReason, isPlaceholderTitle, sentenceCount, unexplainedAcronyms, X_MAX_SENTENCES, roboticCaptionReason } from "./quality.mjs";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -34,6 +34,8 @@ export function checkDraft(draft, evidence, config) {
   const thin = substanceReason({ ...draft, url: claims.find((claim) => claim.primary)?.sourceUrl || "",
     leadTitle: draft?.leadTitle, govukFormat: draft?.govukFormat, govukFirstPublishedAt: draft?.govukFirstPublishedAt, fetchedAt: draft?.fetchedAt });
   if (thin && !filler) reasons.push("Low substance: " + thin + ".");
+  const robotic = roboticCaptionReason(draft?.xCopy);
+  if (robotic) reasons.push("Robotic X copy: " + robotic + ".");
   if (homepageLinkIn(draft?.xCopy)) reasons.push("X copy links to a site homepage, not the source.");
   // Posting Guidance (2026-12-17): at most three sentences, ordinary language, link only at the end.
   if (draft?.xCopy && sentenceCount(draft.xCopy) > X_MAX_SENTENCES) reasons.push(`X copy is over ${X_MAX_SENTENCES} sentences.`);

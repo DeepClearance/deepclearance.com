@@ -242,3 +242,26 @@ export function unexplainedAcronyms(text) {
   }
   return [...found].filter(([, explained]) => !explained).map(([acronym]) => acronym);
 }
+
+// Robotic, filing-bot X copy: text about the document, the page or the website instead of the news,
+// and machine dates. Checked on xCopy only. Each entry: [pattern, reason].
+const ROBOTIC_PATTERNS = [
+  [/\baccording to (?:the |its |their )?(?:[\w.'’-]+ ){0,4}?(?:website|web site|web ?page|site|portal|homepage)\b/i, "cites a website instead of the institution"],
+  [/\b(?:is|are|was|were) (?:available |posted |published )?(?:on|at) (?:their|its|the) (?:website|site|web ?page)\b/i, "says where the document is hosted"],
+  [/\b(?:issued|released|published|posted|put out) (?:a|an) (?:press release|news release|statement on its website)\b/i, "reports that a press release exists"],
+  [/\bthe (?:message|release|document|notice|page|post|statement|report|guidance|announcement|filing) (?:notes|states|says|mentions|indicates|explains|reads)\b/i, "narrates what the document says instead of the news"],
+  [/\b(?:it|this|the (?:document|manual|report|guidance)) (?:has|have|runs to|spans|contains|comprises) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:pages|chapters|sections|annexes)\b|\b\d+-(?:page|chapter) (?:document|manual|report)\b/i, "describes the document's length"],
+  [/\b(?:provides|contains|offers|gives) (?:information|advice|guidance)\b|\bthis (?:document|guidance|page) (?:provides|covers|sets out)\b/i, "describes what a guide contains"],
+  [/\b(?:was |were )?last updated(?: on)?\b|\b(?:was|were) updated on\b/i, "reports when a page was updated"],
+  [/\b\d{4}-\d{2}-\d{2}\b/, "uses a machine date (YYYY-MM-DD) instead of a newsroom date"],
+  [/\b(?:dated|is dated) \d{1,2} [A-Z][a-z]+ \d{4}\b/i, "reports the document's date instead of the news"],
+  [/\bdocket number not provided\b|\bnot provided in (?:the )?source\b/i, "includes a drafting note"],
+];
+
+// Why xCopy reads like a filing bot rather than news, or null.
+export function roboticCaptionReason(xCopy) {
+  const text = String(xCopy ?? "").replace(/https?:\/\/\S+/g, " ");
+  if (!text.trim()) return null;
+  for (const [pattern, reason] of ROBOTIC_PATTERNS) if (pattern.test(text)) return reason;
+  return null;
+}
