@@ -188,14 +188,14 @@
       "id": "hm-treasury",
       "name": "HM Treasury news",
       "kind": "feed",
-      "url": "https://www.gov.uk/government/organisations/hm-treasury.atom",
+      "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-treasury",
       "beat": "fiscal"
     },
     {
       "id": "uk-mod",
       "name": "UK Ministry of Defence news",
       "kind": "feed",
-      "url": "https://www.gov.uk/government/organisations/ministry-of-defence.atom",
+      "url": "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=ministry-of-defence",
       "beat": "defense"
     },
     {

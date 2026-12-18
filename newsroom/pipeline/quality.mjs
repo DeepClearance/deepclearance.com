@@ -47,6 +47,73 @@ export function fillerReason({ url = "", title = "", summary = "" } = {}) {
   for (const [pattern, reason] of ROUTINE_PATTERNS) {
     if (pattern.test(path) || pattern.test(text)) return "routine notice: " + reason;
   }
+  return govukReferenceReason({ url, title });
+}
+
+// GOV.UK reference pages, not news: guidance, forms, regulations and manuals that are edited and
+// re-dated without anything happening. Their document type is in the page's govuk:format meta tag.
+const GOVUK_REFERENCE_FORMATS = new Set(["guidance", "detailed_guide", "form", "regulation", "statutory_guidance", "manual"]);
+const NEW_GUIDANCE_DAYS = 7;
+const GOVUK_TYPE_PREFIX = /^(guidance|form|regulation|statutory guidance)\s*:/i;
+
+export function govukReferenceReason({ url = "", title = "", govukFormat = "", govukFirstPublishedAt = "", fetchedAt = "" } = {}) {
+  let host = "", path = "";
+  try { const parsed = new URL(url); host = parsed.hostname.toLowerCase(); path = decodeURIComponent(parsed.pathname); } catch { /* no URL */ }
+  if (host !== "www.gov.uk" && host !== "gov.uk") return null;
+  if (govukFormat && GOVUK_REFERENCE_FORMATS.has(govukFormat)) {
+    // A guidance page first published in the last few days can announce something new; an older one
+    // that reappears in a feed was only edited. Forms, regulations and detailed guides are never news.
+    const first = Date.parse(govukFirstPublishedAt);
+    const at = Date.parse(fetchedAt) || Date.now();
+    const recentGuidance = ["guidance", "statutory_guidance"].includes(govukFormat) && Number.isFinite(first)
+      && at - first < NEW_GUIDANCE_DAYS * 86400_000;
+    if (!recentGuidance) return "GOV.UK " + govukFormat.replace(/_/g, " ") + " page, not news";
+  }
+  if (/^\/guidance\//i.test(path)) return "GOV.UK guidance page, not news";
+  const prefix = String(title ?? "").trim().match(GOVUK_TYPE_PREFIX);
+  if (prefix) return "GOV.UK " + prefix[1].toLowerCase() + " page, not news";
+  return null;
+}
+
+// Copy about the document as an object rather than about anything that happened: where it is hosted,
+// when it was updated, that it is a form or guide, how long it is, or that a page is down.
+const META_PATTERNS = [
+  [/\b(?:is|are) on (?:their|its|the) (?:website|site|web ?page)\b|\bavailable (?:for download )?(?:on|at|from) the [^.]*\b(?:website|site)\b/i, "says where the document is hosted"],
+  [/\b(?:detailed guidance,? regulations,? and rules|guidance, regulations and rules)\b/i, "GOV.UK guidance collection label"],
+  [/\b(?:application|claim|nomination|registration) forms?\b|\bquestionnaires?\b/i, "about a form or questionnaire"],
+  [/\b(?:last updated|updated on|dated) (?:on )?\d{1,2} [A-Z][a-z]+,? \d{4}|\b(?:last updated|updated on) [A-Z][a-z]+ \d{1,2},? \d{4}/i, "reports only when the page was updated or dated"],
+  [/\b(?:unavailable|inaccessible|down|offline) (?:due to|because of|for) (?:maintenance|a technical issue|technical issues)\b|\btechnical issue\b|\bunder maintenance\b/i, "maintenance or error notice"],
+  [/\b(?:provides|contains|offers|gives) (?:information|advice|guidance) (?:and (?:information|advice|guidance) )?(?:for|about|on|to)\b/i, "describes what a guide contains"],
+];
+const LENGTH_META = /\b(?:has|have|runs to|spans|is|contains|comprises)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:pages|chapters|sections|annexes)\b|\b\d+-(?:page|chapter)\b/i;
+
+// A concrete action, decision or finding by an institution or person.
+const ACTION = /\b(?:sentenc\w*|charg\w*|fined?|fines|penalt\w*|settle\w*|settlement|agree[sd]?|ple(?:a|aded|ads)(?: guilty)?|convict\w*|indict\w*|arrest\w*|extradit\w*|veto\w*|sign(?:ed|s)|approv\w*|reject\w*|adopt\w*|order(?:ed|s)?|requir\w*|propos\w*|invit\w* comment|launch\w*|open(?:ed|s)? (?:an? )?investigation|investigat\w*|sued|sues|filed|files|ruled|rules|upheld|revers\w*|appoint\w*|nominat\w*|elect\w*|sanction\w*|banned|bans|suspend\w*|revoke[sd]?|withdr[ae]w\w*|extend\w*|lift(?:ed|s)?|impos\w*|amend\w*|warn\w*|found|finds|conclud\w*|report(?:ed|s)|said|says|stated|announc\w*|publish\w*|issued?|issu(?:es|ing)|releas\w*|displac\w*|fled|killed|died|deaths?|cut|cuts|rais\w*|lower\w*|paid|pays|pay|seeks?|sought|urg\w*|call(?:ed|s)?|certif\w*|award\w*|grant\w*|secur\w*|reach\w*|concluded|disrupt\w*|shut down|enjoin\w*|remov\w*|testif\w*|held|holds|met|meets|meeting|endors\w*|judgment|conviction|fraud|scheme|violat\w*)\b/i;
+const SCALE = /[$£€]\s?\d|\b\d[\d,.]*\s*(?:million|billion|trillion|bn|m)\b|\b\d[\d,.]*\s*(?:percent|%)|\b\d[\d,.]*\s+(?:\w+\s+){0,2}(?:people|persons|families|children|households|homes|victims|jobs|workers|mortgages|customers|patients|refugees|migrants|troops|soldiers|attacks|deaths|cases)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|hundreds|thousands|millions) (?:\w+ )?(?:people|families|children|victims)\b/i;
+const COMPARISON = /\b(?:compared (?:with|to)|up from|down from|higher than|lower than|more than|less than|fewer than|increase[sd]? from|decrease[sd]? from|contrary to|instead of|while|whereas|although)\b/i;
+
+export const THIN_COPY_CHARS = 140;
+
+// Why a draft has too little substance to post, or null. leadTitle is the feed headline, which can
+// carry the GOV.UK type label ("Form: ...") that the model's headline drops.
+export function substanceReason({ url = "", title = "", summary = "", xCopy = "", paragraphs = [], leadTitle = "", govukFormat = "", govukFirstPublishedAt = "", fetchedAt = "" } = {}) {
+  const reference = govukReferenceReason({ url, title: leadTitle || title, govukFormat, govukFirstPublishedAt, fetchedAt })
+    || govukReferenceReason({ url, title, govukFormat, govukFirstPublishedAt, fetchedAt });
+  if (reference) return reference;
+  const headline = [title, leadTitle].join("\n");
+  if (/\bdetailed guidance\b/i.test(headline)) return "GOV.UK guidance collection label";
+  // A manual is a reference document even on the day it is first published.
+  let host = "";
+  try { host = new URL(url).hostname.toLowerCase(); } catch { /* no URL */ }
+  if ((host === "www.gov.uk" || host === "gov.uk") && /\bmanuals?\b/i.test(headline + " " + url.replace(/[-_]+/g, " "))) return "GOV.UK manual, not news";
+  const copy = [title, summary, xCopy, ...(Array.isArray(paragraphs) ? paragraphs : [])].join("\n");
+  const body = [summary, xCopy, ...(Array.isArray(paragraphs) ? paragraphs : [])].filter(Boolean).join(" ");
+  const substantive = SCALE.test(body) || COMPARISON.test(body);
+  for (const [pattern, reason] of META_PATTERNS) {
+    if (pattern.test(copy)) return "low substance: " + reason;
+  }
+  if (LENGTH_META.test(copy) && !substantive) return "low substance: describes the document's length";
+  if (body && body.length < THIN_COPY_CHARS && !ACTION.test(title + " " + body) && !substantive) return "low substance: no action, decision, comparison or people/money figure";
   return null;
 }
 
