@@ -191,6 +191,6 @@ test("the 12:06 Women in Finance Charter post is blocked at lead and draft stage
     govukFormat: "guidance", govukFirstPublishedAt: "2016-03-22T00:00:00Z", fetchedAt: "2026-12-18T14:30:00Z" }), "guidance page metadata");
   // A real update that states a figure is not blocked by the "updated" rule.
   assert.equal(substanceReason({ url: "https://www.justice.gov/opa/pr/y", title: "Forfeiture list updated",
-    xCopy: "The Justice Department updated its forfeiture list and recovered $4.2 million for victims." }), null);
+    xCopy: "The Justice Department updated its forfeiture list and recovered $4.2 million for victims. The filing details distributions across 140 claimants." }), null);
   for (const post of GOOD_POSTS) assert.equal(substanceReason(post), null, post.slug);
 });

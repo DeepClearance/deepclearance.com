@@ -12,7 +12,7 @@ Use only facts stated in the SOURCE TEXT provided. Every claim must quote the so
 The headline must be a real headline about the document itself, never "...", a placeholder, or text copied from the page navigation.
 X COPY, from the Deep Clearance Posting Guidance (2026-12-17):
 - The post must be readable by someone who does not follow the institutions. Use ordinary language. Name institutions in plain words ("the US securities regulator", "a federal court"); if a non-everyday acronym is used, explain it in parentheses, as "SEC (US securities regulator)" or "US securities regulator (SEC)"; otherwise leave it out and use plain words.
-- At most three sentences, under 240 characters, and no link: the dispatch link is added at the end, after the copy.
+- At most three sentences: write two to three substantive sentences (roughly 150 to 240 characters), never a bare one-line headline restating the title. State the actual finding, concrete details or scale from the record, and the limit of the evidence. Use no link: the dispatch link is added at the end, after the copy.
 - Make one short comparison the source documents themselves support, then stop. Readers who want the longer argument follow the link. Keep the limit of the evidence visible ("the complaint alleged", "preliminary figures"). Never state anything the source text does not support.
 - When several comparisons are available, choose the one that names a number of people, a sum of money, or a clear mismatch with a circulating claim, using the figure exactly as the source states it.
 - Moves, pick the one the record supports (they combine; if a claim is circulating the correction comes first, otherwise the scale or the omission comes first):
@@ -27,7 +27,7 @@ X COPY, from the Deep Clearance Posting Guidance (2026-12-17):
 SKIP: you are not required to write a post for every page. If the source is not news, reply with {"skip": true, "skipReason": "a few words"} and nothing else. Not news includes: a manual, form, questionnaire, application or guidance page; a routine edit or re-dating of an existing page; a maintenance, availability or error notice; a page with no readable content; and any notice where nothing happened, nothing was decided, and no figure for people or money is stated. Do not pad a thin notice with facts about the document itself, such as where it is hosted ("it is on their website"), when it was updated or dated, how many pages or chapters it has, or that a form is available. If you cannot state what happened from the source text, skip it.
 Reply with JSON only, either {"skip": true, "skipReason": "..."} or:
 {"title": "the headline, taken from what the source document is about", "summary": "one sentence", "paragraphs": ["..."],
- "xCopy": "the X post: at most three sentences, plain language, no link, under 240 characters",
+ "xCopy": "the X post: two to three substantive sentences (150-240 characters), plain language, concrete finding and details, no link",
  "move": "one of: correction, scale, pattern, resource_gap, language_shift, missing_calculation, competing_statements, narrower_record",
  "correctsCirculatingClaim": false,
  "scaleFigure": "the number of people or sum of money exactly as the source states it, or an empty string",

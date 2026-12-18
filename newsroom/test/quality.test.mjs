@@ -128,7 +128,7 @@ test("pipeline: routine notices and homepage links never become leads; a bad mod
     ["GOV.UK", "https://www.gov.uk/"],
     ["Virtual simulation training for UK armed forces extended to 2030", news],
   ], { slug: "hypertext-link", title: "Virtual Simulation Training for UK Armed Forces Extended to 2030", summary: "The MOD extended the contract.",
-    paragraphs: ["The Ministry of Defence published the document today with details."], xCopy: "UK armed forces virtual simulation training extended to 2030.",
+    paragraphs: ["The Ministry of Defence published the document today with details."], xCopy: "The UK Ministry of Defence extended its virtual simulation training contract through 2030. The agreement keeps the training platform in service across military units.",
     claims: [{ claim: "Published today.", quote: "The Ministry of Defence published the document today", sourceUrl: news }], limits: "" });
   const report = await runPipeline(env, Date.now());
   assert.equal(report.monitor.newLeads, 1);
@@ -157,7 +157,7 @@ test("auto mode skips filler and placeholder drafts made before the checks, and 
   const stamp = new Date(now - 60_000).toISOString();
   const add = (id, slug, title, url, created) => {
     DB.sql.prepare("INSERT INTO leads (id, source_id, kind, url, url_hash, title, seen_at, status) VALUES (?, 'uk-mod', 'feed', ?, ?, ?, ?, 'drafted')").run(id, url, "h" + id, title, stamp);
-    const article = { slug, title, summary: "Summary.", paragraphs: ["Body."], sources: [{ title: "uk-mod", url }], xCopy: "Copy." };
+    const article = { slug, title, summary: "Summary.", paragraphs: ["Body."], sources: [{ title: "uk-mod", url }], xCopy: "Federal prosecutors announced an arrest following an investigation into the base incident. Court filings outline the charges brought in federal district court." };
     DB.sql.prepare("INSERT INTO pipeline_items (slug, lead_id, status, payload, created_at, updated_at) VALUES (?, ?, 'drafted', ?, ?, ?)").run(slug, id, JSON.stringify(article), created, created);
     DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, 1, 0, ?)").run(slug, JSON.stringify(article));
   };

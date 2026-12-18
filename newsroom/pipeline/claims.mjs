@@ -1,14 +1,15 @@
 import { sha256Hex } from "../lib/seal.mjs";
 import { attachGeneratedCard } from "./cards.mjs";
 import { isPrimaryUrl, loadConfig } from "./config.mjs";
-import { canonicalUrl, cleanUrl, similarity } from "./dedup.mjs";
+import { canonicalUrl, cleanUrl, similarity, storeLead } from "./dedup.mjs";
 import { draftFromEvidence } from "./draft.mjs";
 import { normalizeForQuote } from "./evidence.mjs";
 import { fetchFeed } from "./feeds.mjs";
 import { checkDraft } from "./guardrails.mjs";
 import { complete, llmConfigured, parseJsonReply } from "./llm.mjs";
 import { draftPriority } from "./priority.mjs";
-import { chooseSlug, cleanTitle } from "./quality.mjs";
+import { chooseSlug, cleanTitle, fillerReason } from "./quality.mjs";
+import { resolvePrimarySource } from "./lead-resolver.mjs";
 import { fetchRegistryRecords, routeRegistries } from "./registries.mjs";
 import { settingsStore } from "./settings.mjs";
 
@@ -285,7 +286,7 @@ export async function processClaims(env, now = Date.now()) {
         report.skipped++;
         continue;
       }
-      const records = await fetchRegistryRecords(registries, normalized, () => new Date(now));
+      const records = await fetchRegistryRecords(registries, normalized, () => new Date(now), env);
       const nonPdf = records.filter((r) => r.ok && !r.pdfOnly && r.text);
       const verdict = nonPdf.length ? await verifyClaimWithLlm(env, claim, normalized, nonPdf) : null;
       const gate = verifyMismatch(normalized, verdict, records, config);
@@ -362,10 +363,47 @@ export async function processClaims(env, now = Date.now()) {
   return report;
 }
 
+const DEFAULT_NEWSROOM_RESOLVE_PER_RUN = 3;
+
+// 3. Linkless newsroom lead resolution: for recent newsroom RSS items (which link to the outlet, not
+// a primary document), search primary registries to find and verify the underlying primary source URL.
+// Verified primary URLs are stored in leads (with the newsroom article preserved in via as circulating
+// claim context); unresolved items are skipped fail-closed.
+export async function resolveNewsroomLeads(env, now = Date.now()) {
+  await ensureClaimsSchema(env);
+  const config = loadConfig(env);
+  const limit = Math.max(0, Number(config.cadence.newsroomResolvePerRun ?? DEFAULT_NEWSROOM_RESOLVE_PER_RUN));
+  if (!limit) return { checked: 0, resolved: 0 };
+  const cutoff = new Date(now - config.cadence.leadMaxAgeHours * 3600_000).toISOString();
+  const { results: claims } = await env.DB.prepare(
+    "SELECT * FROM claims WHERE status = 'new' AND seen_at >= ? ORDER BY id DESC LIMIT ?",
+  ).bind(cutoff, limit).all();
+  const report = { checked: 0, resolved: 0 };
+  for (const claim of claims) {
+    report.checked++;
+    if (isPrimaryUrl(claim.claim_url, config.primaryDomains)) continue;
+    const resolved = await resolvePrimarySource({ title: claim.claim_text, summary: "" }, config.primaryDomains, env, () => new Date(now)).catch(() => null);
+    if (!resolved?.url || !isPrimaryUrl(resolved.url, config.primaryDomains)) continue;
+    if (fillerReason({ url: resolved.url, title: claim.claim_text })) continue;
+    const stored = await storeLead(env, {
+      sourceId: "news:" + String(claim.outlet || "rss").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      kind: "feed",
+      url: resolved.url,
+      title: claim.claim_text,
+      summary: "",
+      publishedAt: claim.published_at || null,
+      via: claim.claim_url,
+    }, now);
+    if (stored) report.resolved++;
+  }
+  return report;
+}
+
 export async function runClaimIntake(env, now = Date.now()) {
   await ensureClaimsSchema(env);
   const report = {
     intake: await intakeClaims(env, now),
+    resolvedLeads: llmConfigured(env) ? await resolveNewsroomLeads(env, now) : { checked: 0, resolved: 0, skipped: "no LLM configured" },
     process: await processClaims(env, now),
   };
   await settingsStore(env).set("last_claim_run", JSON.stringify({ at: new Date(now).toISOString(), ...report }));

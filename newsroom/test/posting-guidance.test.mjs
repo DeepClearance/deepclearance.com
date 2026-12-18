@@ -62,7 +62,7 @@ const config = loadConfig({});
 const evidence = [{ ok: true, status: 200, url: SRC, finalUrl: SRC, fetchedAt: "2026-12-17T12:00:00Z", sha256: "a",
   text: "The Securities and Exchange Commission today charged Example Corp. with misleading investors." }];
 const good = { slug: "regulator-charges-example-corp", title: "Regulator charges Example Corp. over reserve disclosures", summary: "Charges filed today.",
-  paragraphs: ["Body."], xCopy: "The US securities regulator charged Example Corp. with misleading investors, its release says.",
+  paragraphs: ["Body."], xCopy: "The US securities regulator charged Example Corp. with misleading investors about its reserves. The complaint alleges the misstatements ran across two annual filings.",
   claims: [{ claim: "Charged.", quote: "today charged Example Corp. with misleading investors", sourceUrl: SRC }] };
 
 test("guardrails: over three sentences, unexplained acronyms and links inside the copy are blocked", () => {
@@ -71,7 +71,7 @@ test("guardrails: over three sentences, unexplained acronyms and links inside th
   assert.ok(four.includes("X copy is over 3 sentences."), four.join());
   const acronym = checkDraft({ ...good, xCopy: "The SEC charged Example Corp. with misleading investors." }, evidence, config).reasons;
   assert.ok(acronym.includes("X copy uses an acronym without a plain description: SEC."), acronym.join());
-  const defined = checkDraft({ ...good, xCopy: "The Securities and Exchange Commission (SEC) charged Example Corp." }, evidence, config).reasons;
+  const defined = checkDraft({ ...good, xCopy: "The Securities and Exchange Commission (SEC) charged Example Corp. over reserve disclosures. The complaint alleges investors were misled." }, evidence, config).reasons;
   assert.deepEqual(defined, []);
   const linked = checkDraft({ ...good, xCopy: "Charged. " + SRC }, evidence, config).reasons;
   assert.ok(linked.includes("X copy contains a link; the dispatch link is added at the end."), linked.join());
@@ -115,8 +115,8 @@ test("acronyms explained in parentheses pass in either order; bare acronyms are 
   for (const text of ["SEC obtains final judgment", "SEC (2026) report", "SEC () said", "SEC (SEC) said"]) {
     assert.deepEqual(unexplainedAcronyms(text), ["SEC"], text);
   }
-  assert.deepEqual(checkDraft({ ...good, xCopy: "SEC (US securities regulator) charged Example Corp. with misleading investors." }, evidence, config).reasons, []);
-  assert.deepEqual(checkDraft({ ...good, xCopy: "The US securities regulator (SEC) charged Example Corp. with misleading investors." }, evidence, config).reasons, []);
+  assert.deepEqual(checkDraft({ ...good, xCopy: "SEC (US securities regulator) charged Example Corp. with misleading investors. The complaint covers reserve disclosures in annual filings." }, evidence, config).reasons, []);
+  assert.deepEqual(checkDraft({ ...good, xCopy: "The US securities regulator (SEC) charged Example Corp. with misleading investors. The complaint covers reserve disclosures in annual filings." }, evidence, config).reasons, []);
   assert.ok(checkDraft({ ...good, xCopy: "SEC charged Example Corp. with misleading investors." }, evidence, config).reasons
     .includes("X copy uses an acronym without a plain description: SEC."));
 });
@@ -146,7 +146,7 @@ function llmEnv(t, prompts) {
       const n = user.match(/doc-(\d+)/)[1];
       return Response.json({ choices: [{ message: { content: JSON.stringify({
         title: "Defence document " + n + " published", summary: "Published.", paragraphs: ["Published."],
-        xCopy: "The Ministry of Defence published document " + n + " today.", move: "narrower_record", correctsCirculatingClaim: false, scaleFigure: "",
+        xCopy: "The UK Ministry of Defence published document " + n + " today on defence procurement. The release sets out contract milestones through 2030.", move: "narrower_record", correctsCirculatingClaim: false, scaleFigure: "",
         claims: [{ claim: "Published.", quote: "published document number " + n + " today", sourceUrl: "https://www.gov.uk/government/news/doc-" + n }], limits: "" }) } }] });
     }
   });
@@ -184,7 +184,7 @@ test("auto mode publishes the highest-tier fresh draft, newest first within a ti
     id++;
     const url = "https://www.justice.gov/opa/pr/" + slug;
     DB.sql.prepare("INSERT INTO leads (id, source_id, kind, url, url_hash, title, seen_at, status) VALUES (?, 'doj', 'feed', ?, ?, ?, ?, 'drafted')").run(id, url, "h" + id, slug, new Date(NOW).toISOString());
-    const article = { slug, title: "Court record " + slug, summary: "Summary.", paragraphs: ["Body."], sources: [{ title: "doj", url }], xCopy: "A federal court sentenced the defendant, the Justice Department said.", ...extra };
+    const article = { slug, title: "Court record " + slug, summary: "Summary.", paragraphs: ["Body."], sources: [{ title: "doj", url }], xCopy: "A federal court sentenced the defendant to prison following a Justice Department prosecution. Court filings detail the underlying charges.", ...extra };
     const created = new Date(NOW - minutesAgo * 60_000).toISOString();
     DB.sql.prepare("INSERT INTO pipeline_items (slug, lead_id, status, payload, created_at, updated_at) VALUES (?, ?, 'drafted', ?, ?, ?)").run(slug, id, JSON.stringify(article), created, created);
     DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, 1, 0, ?)").run(slug, JSON.stringify(article));
@@ -194,7 +194,7 @@ test("auto mode publishes the highest-tier fresh draft, newest first within a ti
   add("newest-plain", 1, { priority: { tier: 4, move: "narrower_record", scale: null } });
   add("older-scale", 50, { priority: { tier: 2, move: "scale", scale: "$2 million" } });
   add("newer-scale", 20, { priority: { tier: 2, move: "scale", scale: "40 people" } });
-  add("legacy-scale", 10, { xCopy: "A court ordered $750,000 in restitution." });
+  add("legacy-scale", 10, { xCopy: "A federal court ordered $750,000 in restitution in the fraud case. Prosecutors said victims lost funds over three years." });
   const order = [];
   for (let i = 0; i < 4; i++) {
     const report = await autoAdvance(env, NOW + i);

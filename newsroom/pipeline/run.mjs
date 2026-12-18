@@ -42,7 +42,7 @@ export async function monitor(env, now) {
   if (config.leadAccounts.length) {
     const turn = Number(await settings.get("x_lead_turn") || 0) % config.leadAccounts.length;
     await settings.set("x_lead_turn", turn + 1);
-    candidates.push(...await readLeadAccounts(env, [config.leadAccounts[turn]], config.primaryDomains, settings).catch(() => []));
+    candidates.push(...await readLeadAccounts(env, [config.leadAccounts[turn]], config.primaryDomains, settings, { maxResolve: config.cadence.xLeadResolvePerRun }).catch(() => []));
   }
   const maxAge = now - config.cadence.leadMaxAgeHours * 3600_000;
   for (const lead of candidates) {
@@ -82,7 +82,7 @@ export async function draftLeads(env, now) {
       // Leads stored before the filler filter existed are skipped here, before any model call.
       const leadFiller = fillerReason({ url: lead.url, title: lead.title, summary: lead.summary });
       if (leadFiller) { await mark("skipped", "filler: " + leadFiller); report.filler++; continue; }
-      const evidence = [await fetchEvidence(lead.url, () => new Date(now))];
+      const evidence = [await fetchEvidence(lead.url, () => new Date(now), env)];
       if (!evidence[0].ok || !evidence[0].text) { await mark("skipped", evidence[0].unavailableReason || `source returned ${evidence[0].status}`); continue; }
       // GOV.UK guidance, forms, regulations and manuals, read from the page's own document type.
       const reference = govukReferenceReason({ url: evidence[0].finalUrl || lead.url, title: lead.title,

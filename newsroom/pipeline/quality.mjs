@@ -96,6 +96,7 @@ const UPDATED_ONLY = /\b(?:has|have|had) been updated\b|\bwas updated (?:on|to)\
 const copy0 = (title, summary, xCopy, paragraphs) => [title, summary, xCopy, ...(Array.isArray(paragraphs) ? paragraphs : [])].join("\n");
 
 export const THIN_COPY_CHARS = 140;
+export const X_MIN_ONE_LINE_CHARS = 115;
 
 // Why a draft has too little substance to post, or null. leadTitle is the feed headline, which can
 // carry the GOV.UK type label ("Form: ...") that the model's headline drops.
@@ -120,6 +121,20 @@ export function substanceReason({ url = "", title = "", summary = "", xCopy = ""
     if (pattern.test(copy)) return "low substance: " + reason;
   }
   if (LENGTH_META.test(copy) && !substantive) return "low substance: describes the document's length";
+  const x = String(xCopy || "").trim();
+  if (x) {
+    const sentences = sentenceCount(x);
+    if (sentences <= 1 && x.length < X_MIN_ONE_LINE_CHARS) {
+      return "low substance: bare one-line headline stub";
+    }
+    if (title && sentences <= 1) {
+      const xWords = words(x);
+      const tWords = new Set(words(cleanTitle(title)));
+      if (xWords.length > 0 && xWords.filter((w) => tWords.has(w)).length / xWords.length >= 0.85 && x.length <= String(title).trim().length + 25) {
+        return "low substance: X copy merely repeats the headline";
+      }
+    }
+  }
   if (body && body.length < THIN_COPY_CHARS && !ACTION.test(title + " " + body) && !substantive) return "low substance: no action, decision, comparison or people/money figure";
   return null;
 }

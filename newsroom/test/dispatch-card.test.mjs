@@ -88,7 +88,7 @@ test("the layout wraps long headlines and escapes markup", () => {
 test("a passing pipeline draft gets a real card in its unpublished revision", async (t) => {
   const { DB, env, objects, request } = await setup(t);
   const sourceUrl = "https://www.sec.gov/dispatch-card-fixture";
-  const excerpt = "The agency opened a public comment period.";
+  const excerpt = "The agency opened a 60-day public comment period on its proposed disclosure rule. Comments close on February 15 under the published docket.";
   DB.sql.prepare("INSERT INTO leads (source_id, kind, url, url_hash, title, seen_at) VALUES (?, 'feed', ?, 'fixture', ?, ?)").run("sec", sourceUrl, title, date);
   env.LLM_PROVIDER = "workers-ai";
   env.LLM_MODEL = "unit-test";
