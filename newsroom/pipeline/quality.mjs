@@ -54,7 +54,7 @@ export function fillerReason({ url = "", title = "", summary = "" } = {}) {
 // re-dated without anything happening. Their document type is in the page's govuk:format meta tag.
 const GOVUK_REFERENCE_FORMATS = new Set(["guidance", "detailed_guide", "form", "regulation", "statutory_guidance", "manual"]);
 const NEW_GUIDANCE_DAYS = 7;
-const GOVUK_TYPE_PREFIX = /^(guidance|form|regulation|statutory guidance)\s*:/i;
+const GOVUK_TYPE_PREFIX = /^(?:detailed\s+)?(guidance|form|regulation|statutory guidance)\b\s*[:,]/i;
 
 export function govukReferenceReason({ url = "", title = "", govukFormat = "", govukFirstPublishedAt = "", fetchedAt = "" } = {}) {
   let host = "", path = "";
@@ -92,6 +92,9 @@ const ACTION = /\b(?:sentenc\w*|charg\w*|fined?|fines|penalt\w*|settle\w*|settle
 const SCALE = /[$£€]\s?\d|\b\d[\d,.]*\s*(?:million|billion|trillion|bn|m)\b|\b\d[\d,.]*\s*(?:percent|%)|\b\d[\d,.]*\s+(?:\w+\s+){0,2}(?:people|persons|families|children|households|homes|victims|jobs|workers|mortgages|customers|patients|refugees|migrants|troops|soldiers|attacks|deaths|cases)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|hundreds|thousands|millions) (?:\w+ )?(?:people|families|children|victims)\b/i;
 const COMPARISON = /\b(?:compared (?:with|to)|up from|down from|higher than|lower than|more than|less than|fewer than|increase[sd]? from|decrease[sd]? from|contrary to|instead of|while|whereas|although)\b/i;
 
+const UPDATED_ONLY = /\b(?:has|have|had) been updated\b|\bwas updated (?:on|to)\b/i;
+const copy0 = (title, summary, xCopy, paragraphs) => [title, summary, xCopy, ...(Array.isArray(paragraphs) ? paragraphs : [])].join("\n");
+
 export const THIN_COPY_CHARS = 140;
 
 // Why a draft has too little substance to post, or null. leadTitle is the feed headline, which can
@@ -102,6 +105,10 @@ export function substanceReason({ url = "", title = "", summary = "", xCopy = ""
   if (reference) return reference;
   const headline = [title, leadTitle].join("\n");
   if (/\bdetailed guidance\b/i.test(headline)) return "GOV.UK guidance collection label";
+  // "X has been updated" reports an edit to an existing page, not an event, unless the post gives a figure.
+  if (UPDATED_ONLY.test(copy0(title, summary, xCopy, paragraphs)) && !SCALE.test(String(xCopy || "") + " " + String(summary || ""))) {
+    return "low substance: reports only that a page was updated";
+  }
   // A manual is a reference document even on the day it is first published.
   let host = "";
   try { host = new URL(url).hostname.toLowerCase(); } catch { /* no URL */ }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { substanceReason, govukReferenceReason } from "../pipeline/quality.mjs";
+import { substanceReason, govukReferenceReason, fillerReason } from "../pipeline/quality.mjs";
 import { fetchEvidence, pressCornerApiUrl, isAppShell } from "../pipeline/evidence.mjs";
 import { modelSkipReason, SYSTEM_PROMPT } from "../pipeline/draft.mjs";
 import { checkDraft } from "../pipeline/guardrails.mjs";
@@ -172,4 +172,25 @@ test("the model can reject a page as not news; the lead is skipped and never dra
   assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM pipeline_items").get().n, 0);
   await draftLeads(env, Date.now());
   assert.equal(llm, 1, "a skipped lead is not retried");
+});
+
+// 12:06 Paramaribo, 18 December 2026: "Detailed Guidance: Women in Finance Charter".
+test("the 12:06 Women in Finance Charter post is blocked at lead and draft stage", () => {
+  const url = "https://www.gov.uk/government/publications/women-in-finance-charter";
+  const title = "Detailed Guidance: Women in Finance Charter";
+  const xCopy = "The UK government's Women in Finance Charter has been updated. It asks firms to set targets for gender diversity in senior management.";
+  assert.ok(fillerReason({ url, title }), "lead stage");
+  assert.ok(substanceReason({ url, title, xCopy }), "draft stage, verbatim");
+  // Each half is blocked on its own, without the URL or the page's document type.
+  assert.ok(substanceReason({ title, summary: "The Women in Finance Charter asks firms to commit to four actions." }), "Detailed Guidance title");
+  assert.ok(substanceReason({ title: "Women in Finance Charter", xCopy }), "has been updated copy");
+  // The same page under a plain title, with its GOV.UK document type (guidance, first published 2016).
+  assert.ok(substanceReason({ url, title: "Women in Finance Charter",
+    summary: "The Women in Finance Charter asks financial services firms to commit to four key industry actions to increase the number of women in senior roles.",
+    paragraphs: ["The Charter puts responsibility for progress with senior leaders and makes that progress public."],
+    govukFormat: "guidance", govukFirstPublishedAt: "2016-03-22T00:00:00Z", fetchedAt: "2026-12-18T14:30:00Z" }), "guidance page metadata");
+  // A real update that states a figure is not blocked by the "updated" rule.
+  assert.equal(substanceReason({ url: "https://www.justice.gov/opa/pr/y", title: "Forfeiture list updated",
+    xCopy: "The Justice Department updated its forfeiture list and recovered $4.2 million for victims." }), null);
+  for (const post of GOOD_POSTS) assert.equal(substanceReason(post), null, post.slug);
 });
