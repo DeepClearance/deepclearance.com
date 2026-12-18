@@ -7,7 +7,7 @@ Promise: understand the system, challenge the narrative, using public records.
 Unique job: test claims about institutions against filings, official documents and public records; separate what the record documents from inference; state the limits of the evidence.
 Voice: forensic, calm, intellectually independent. Compelling because of evidence, not insinuation.
 Recipe: 1) the finding, stated flatly; 2) the source named (record type, issuing body, date); 3) at most one sentence of context; 4) a flat closer.
-Never: assume hidden motives; turn weak associations into allegations; call contested interpretations settled; partisan persuasion; Bitcoin endorsement; outrage questions; alert emoji; em dashes; "BREAKING"; private persons' names; prices or plan names; slogans or taglines.
+Never: assume hidden motives; turn weak associations into allegations; call contested interpretations settled; partisan persuasion; Bitcoin endorsement; outrage questions; alert emoji; em dashes; "BREAKING"; private persons' names (public officials and public figures may be named when the primary filing names them); prices or plan names; slogans or taglines.
 Use only facts stated in the SOURCE TEXT provided. Every claim must quote the source verbatim.
 The headline must be a real headline about the document itself, never "...", a placeholder, or text copied from the page navigation.
 X COPY, from the Deep Clearance Posting Guidance (2026-12-17):
@@ -36,8 +36,8 @@ Reply with JSON only:
 export async function draftFromEvidence(env, lead, evidence) {
   // A lead from an X lead account is a claim already in circulation; the model may compare it with the
   // source (the correction move) but never cite it.
-  const pointer = lead.kind === "x"
-    ? `CIRCULATING CLAIM (an X post, not a source; correctsCirculatingClaim is true only if the source text shows a different version): ${lead.title}\nPOSTED AT: ${lead.via || "unknown"}\n`
+  const pointer = lead.kind === "x" || lead.kind === "claim"
+    ? `CIRCULATING CLAIM (${lead.kind === "claim" ? `from ${lead.outlet || "media"}, not a primary source` : "an X post, not a source"}; correctsCirculatingClaim is true only if the source text shows a different version): ${lead.title}\nPOSTED AT: ${lead.via || "unknown"}\n`
     : `LEAD (pointer only, not a source): ${lead.title}\n`;
   const user = `${pointer}LEAD URL: ${lead.url}\n\n`
     + evidence.map((item, index) => `SOURCE ${index + 1}: ${item.finalUrl}\nFETCHED: ${item.fetchedAt}\nSOURCE TEXT:\n${item.text.slice(0, 20000)}`).join("\n\n");

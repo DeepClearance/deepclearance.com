@@ -15,6 +15,7 @@ export function loadConfig(env) {
   return {
     cadence,
     sources: parse(env.SOURCES_JSON, sourceDefaults.sources),
+    claimFeeds: parse(env.CLAIM_FEEDS_JSON, sourceDefaults.claimFeeds || []),
     leadAccounts: parse(env.LEAD_ACCOUNTS_JSON, sourceDefaults.leadAccounts),
     primaryDomains: parse(env.PRIMARY_DOMAINS_JSON, sourceDefaults.primaryDomains),
     blocklist: [...sourceDefaults.blocklist, ...parse(env.BLOCKLIST_JSON, [])],

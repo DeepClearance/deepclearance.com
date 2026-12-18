@@ -164,6 +164,8 @@ export async function autoAdvance(env, now) {
       return { candidate, article, priority, at: Date.parse(candidate.created_at) || 0 };
     }).sort(byPriority);
     for (const { candidate, article } of ranked) {
+      // Claim-to-Record Tier-1 corrections stay in the editor queue for human review; never auto-publish.
+      if (article.pipeline?.queueOnly === true || article.pipeline?.track === "claim-to-record") continue;
       const filler = fillerReason({ url: candidate.lead_url || article.sources?.[0]?.url || "",
         title: [candidate.lead_title, article.title].filter(Boolean).join(" "), summary: article.summary });
       const reason = isPlaceholderTitle(article.title) ? "placeholder title" : filler;

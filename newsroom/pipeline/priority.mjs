@@ -45,7 +45,7 @@ export function leadPriority(lead, pool = []) {
 // pattern only when the claims cite two or more primary documents.
 export function draftPriority(draft, lead = {}, claims = []) {
   const scale = scaleFigure(draft?.xCopy);
-  const correction = lead?.kind === "x" && draft?.correctsCirculatingClaim === true;
+  const correction = (lead?.kind === "x" || lead?.kind === "claim") && draft?.correctsCirculatingClaim === true;
   const documents = new Set((claims || []).filter((claim) => claim.primary).map((claim) => claim.sourceUrl)).size;
   const pattern = documents >= 2;
   const tier = correction ? 1 : scale ? 2 : pattern ? 3 : 4;
