@@ -253,9 +253,78 @@
       "kind": "feed",
       "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
       "beat": "geopolitics"
+    },
+    {
+      "id": "congress-presented",
+      "name": "Congress.gov bills presented to the President",
+      "kind": "feed",
+      "url": "https://www.congress.gov/rss/presented-to-president.xml",
+      "beat": "legislation"
+    },
+    {
+      "id": "congress-house-floor",
+      "name": "Congress.gov House floor today",
+      "kind": "feed",
+      "url": "https://www.congress.gov/rss/house-floor-today.xml",
+      "beat": "legislation"
+    },
+    {
+      "id": "congress-senate-floor",
+      "name": "Congress.gov Senate floor today",
+      "kind": "feed",
+      "url": "https://www.congress.gov/rss/senate-floor-today.xml",
+      "beat": "legislation"
+    },
+    {
+      "id": "govinfo-bills",
+      "name": "GovInfo Congressional bills",
+      "kind": "feed",
+      "url": "https://www.govinfo.gov/rss/bills.xml",
+      "beat": "legislation",
+      "maxItems": 25
+    },
+    {
+      "id": "govinfo-plaw",
+      "name": "GovInfo Public and Private Laws",
+      "kind": "feed",
+      "url": "https://www.govinfo.gov/rss/plaw.xml",
+      "beat": "legislation",
+      "maxItems": 20
+    },
+    {
+      "id": "courtlistener-dcd-dockets",
+      "name": "CourtListener D.C. federal district court RECAP dockets",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=r&q=&court=dcd",
+      "beat": "courts-enforcement",
+      "maxItems": 20
+    },
+    {
+      "id": "courtlistener-nysd-dockets",
+      "name": "CourtListener SDNY federal district court RECAP dockets",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=r&q=&court=nysd",
+      "beat": "courts-enforcement",
+      "maxItems": 20
+    },
+    {
+      "id": "courtlistener-dcd-opinions",
+      "name": "CourtListener D.C. federal district court opinions",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=o&q=&court=dcd",
+      "beat": "courts-enforcement",
+      "maxItems": 20
+    },
+    {
+      "id": "courtlistener-nysd-opinions",
+      "name": "CourtListener SDNY federal district court opinions",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=o&q=&court=nysd",
+      "beat": "courts-enforcement",
+      "maxItems": 20
     }
   ],
-  "_leadsNote": "Fast X accounts are lead discovery only. A lead becomes a draft only when it links to an allowed primary-source domain, and the claims cite that source, never the X post. Numeric user IDs (2026-11-26). Override with LEAD_ACCOUNTS_JSON.",
+  "_leadsNote": "Fast X accounts are lead discovery only. A post with a primary-domain link uses it directly; a linkless post is resolved against primary registries (fail-closed: skipped if no verified primary source is found). Claims always cite the primary source, never the X post. Numeric user IDs (2026-11-26). Override with LEAD_ACCOUNTS_JSON.",
   "leadAccounts": [
     {
       "id": "1071484733543079936",
@@ -337,8 +406,8 @@
     "trust the plan",
     "they don't want you to know",
     "do your own research",
-    "🚨",
-    "—",
+    "\ud83d\udea8",
+    "\u2014",
     "classified documents are in the index"
   ],
   "claimFeeds": [
