@@ -4,6 +4,7 @@ import * as ledger from "./ledger.mjs";
 import { seal, unseal } from "./seal.mjs";
 import { checkPost, composePost } from "./x-text.mjs";
 import { askBridge, bridgePeerOff, fingerprint, localMatches, sameRecord } from "./x-dedupe.mjs";
+import { postedDuplicateOf } from "../pipeline/dedup.mjs";
 
 const site = "https://deepclearance.com";
 const api = "https://api.x.com/2";
@@ -133,6 +134,14 @@ export async function sendPost(env, { slug, revision, text, image }) {
       const peer = await askBridge(env, { text, url });
       if (peer.verdict !== "clear") return held(peer.reason);
     }
+  }
+
+  // Story-level duplicate guard, always on: a different dispatch of the same or a near-duplicate story
+  // already went out (or is going out) on X. Held, not sent; a person checks X.
+  const storyDup = await postedDuplicateOf(env, slug).catch(() => null);
+  if (storyDup) {
+    await finish("failed");
+    return { ok: false, status: "held", error: "Another dispatch (" + storyDup.slug + ", " + storyDup.status + ") is the same or a near-duplicate story: " + storyDup.reason + ". Not sent. Check @deepclearance on X before approving it again." };
   }
 
   let submitted = false;

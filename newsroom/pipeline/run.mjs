@@ -3,7 +3,7 @@ import * as ledger from "../lib/ledger.mjs";
 import { dispatchScheduled, editionIsLive, latestPublished, sendPost } from "../lib/x-publish.mjs";
 import { attachGeneratedCard } from "./cards.mjs";
 import { isPrimaryUrl, loadConfig, postingMode } from "./config.mjs";
-import { storeLead } from "./dedup.mjs";
+import { duplicateOf, storeLead } from "./dedup.mjs";
 import { draftFromEvidence, modelSkipReason } from "./draft.mjs";
 import { fetchEvidence } from "./evidence.mjs";
 import { fetchFeed } from "./feeds.mjs";
@@ -101,6 +101,17 @@ export async function draftLeads(env, now) {
         fetchedAt: evidence[0].fetchedAt });
       const check = checkDraft(draft, evidence, config);
       if (!draft.slug) { check.reasons.push("No usable slug from the title."); check.ok = false; }
+      // Story-level dedupe on the drafted headline and the resolved source: the same story from a
+      // second agency URL, a second part of one series, or a repeated generic headline.
+      if (check.ok) {
+        const dup = await duplicateOf(env, { title: draft.title, leadTitle: lead.title, url: evidence[0].finalUrl || lead.url }, now,
+          { statuses: ["drafted", "published", "published_manual", "posted"] });
+        if (dup) {
+          check.ok = false;
+          check.reasons.push("Duplicate: " + dup.reason + " as " + dup.slug + " (" + dup.status + ").");
+          report.duplicates = (report.duplicates || 0) + 1;
+        }
+      }
       const slug = await uniqueSlug(env, check.ok ? draft.slug : `blocked-${lead.id}`);
       const article = {
         slug, title: String(draft.title).slice(0, 240), summary: String(draft.summary).slice(0, 500), date: paramariboDate(now),
@@ -181,10 +192,14 @@ export async function autoAdvance(env, now) {
       // Drafts made before the substance floor existed are checked again before auto-publishing.
       const thin = substanceReason({ url: candidate.lead_url || article.sources?.[0]?.url || "", title: article.title,
         summary: article.summary, xCopy: article.xCopy, paragraphs: article.paragraphs, leadTitle: candidate.lead_title });
-      const reason = isPlaceholderTitle(article.title) ? "placeholder title" : filler || thin;
+      // A draft that repeats a story already published or posted in the last 48 hours is not published.
+      const dup = await duplicateOf(env, { title: article.title, leadTitle: candidate.lead_title, url: candidate.lead_url || article.sources?.[0]?.url },
+        now, { statuses: ["published", "published_manual", "posted"], exceptSlug: candidate.slug });
+      const reason = isPlaceholderTitle(article.title) ? "placeholder title" : filler || thin
+        || (dup ? "duplicate: " + dup.reason + " as " + dup.slug : null);
       if (!reason) { next = candidate; break; }
       await env.DB.prepare("UPDATE pipeline_items SET status = 'blocked', reasons = ?, updated_at = ? WHERE slug = ? AND status = 'drafted'")
-        .bind(JSON.stringify(["Filler: " + reason + "."]), new Date(now).toISOString(), candidate.slug).run();
+        .bind(JSON.stringify([(reason.startsWith("duplicate:") ? "Duplicate: " + reason.slice(10) : "Filler: " + reason) + "."]), new Date(now).toISOString(), candidate.slug).run();
       report.fillerSkipped = [...(report.fillerSkipped || []), candidate.slug];
     }
   }
