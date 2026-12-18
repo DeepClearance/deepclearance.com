@@ -24,7 +24,8 @@ X COPY, from the Deep Clearance Posting Guidance (2026-12-17):
   missing_calculation: a claimed outcome next to the fact that the document gives no figure for cost, duration or people required; an omission, not evidence of intent;
   competing_statements: two official accounts that cannot both be accurate on their own terms, and the document containing each;
   narrower_record: what the documents behind a broad public story establish and what they leave open.
-Reply with JSON only:
+SKIP: you are not required to write a post for every page. If the source is not news, reply with {"skip": true, "skipReason": "a few words"} and nothing else. Not news includes: a manual, form, questionnaire, application or guidance page; a routine edit or re-dating of an existing page; a maintenance, availability or error notice; a page with no readable content; and any notice where nothing happened, nothing was decided, and no figure for people or money is stated. Do not pad a thin notice with facts about the document itself, such as where it is hosted ("it is on their website"), when it was updated or dated, how many pages or chapters it has, or that a form is available. If you cannot state what happened from the source text, skip it.
+Reply with JSON only, either {"skip": true, "skipReason": "..."} or:
 {"title": "the headline, taken from what the source document is about", "summary": "one sentence", "paragraphs": ["..."],
  "xCopy": "the X post: at most three sentences, plain language, no link, under 240 characters",
  "move": "one of: correction, scale, pattern, resource_gap, language_shift, missing_calculation, competing_statements, narrower_record",
@@ -44,4 +45,14 @@ export async function draftFromEvidence(env, lead, evidence) {
   const reply = await complete(env, SYSTEM_PROMPT, user);
   if (reply === null) return null;
   return parseJsonReply(reply);
+}
+
+// The model's own rejection: {"skip": true, "skipReason": "..."} or {"verdict": "not_news"}.
+export function modelSkipReason(draft) {
+  if (!draft || typeof draft !== "object") return null;
+  const verdict = String(draft.verdict ?? "").toLowerCase().replace(/[\s-]+/g, "_");
+  if (draft.skip === true || draft.skip === "true" || verdict === "not_news" || verdict === "skip") {
+    return String(draft.skipReason || draft.reason || "model judged the source not news").slice(0, 300);
+  }
+  return null;
 }

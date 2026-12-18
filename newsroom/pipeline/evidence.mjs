@@ -12,23 +12,71 @@ export function isSourceAccessPage(url, text = "") {
     && /(?:request access|captcha|unblock\.federalregister\.gov)/i.test(opening);
 }
 
+// European Commission Press Corner pages are an Angular app: the HTML is a shell whose readable text is
+// "Press corner | European Commission -->". The same document is served as JSON by the Press Corner API.
+// The page URL stays the source URL; only the fetch goes to the API.
+export function pressCornerApiUrl(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return null; }
+  if (parsed.hostname.toLowerCase() !== "ec.europa.eu") return null;
+  const match = parsed.pathname.match(/^\/commission\/presscorner\/detail\/([a-z]{2})\/([a-z]+(?:_[a-z]+)*)_(\d+)_(\d+)\/?$/i);
+  if (!match) return null;
+  const [, language, kind, year, number] = match;
+  const reference = kind.toUpperCase() + "/" + year + "/" + number;
+  return "https://ec.europa.eu/commission/presscorner/api/documents?reference=" + encodeURIComponent(reference) + "&language=" + language.toLowerCase();
+}
+
+// GOV.UK pages carry their document type in <meta name="govuk:format">, e.g. "guidance", "form", "news_story".
+export function govukFormat(html) {
+  const match = String(html ?? "").match(/<meta\s+name="govuk:format"\s+content="([^"]+)"/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
+// App shells whose readable text is only the site name. The Press Corner shell yields 38 characters,
+// so a length floor alone would also drop short real pages.
+export function isAppShell(text) {
+  const value = String(text ?? "").trim();
+  return value.length < 20 || /^press corner \| european commission/i.test(value);
+}
+
+const get = (url) => fetch(url, {
+  headers: { "user-agent": "DeepClearance-Newsroom/1.0 (+https://deepclearance.com)" },
+  signal: AbortSignal.timeout(20000),
+});
+
 // Fetches a primary source and records what was fetched: final URL, HTTP status, time, SHA-256 of the
 // exact bytes, content type, and readable text for drafting and quote checks.
 export async function fetchEvidence(url, now = () => new Date()) {
-  const response = await fetch(url, {
-    headers: { "user-agent": "DeepClearance-Newsroom/1.0 (+https://deepclearance.com)" },
-    signal: AbortSignal.timeout(20000),
-  });
+  const apiUrl = pressCornerApiUrl(url);
+  const response = await get(apiUrl || url);
   const bytes = new Uint8Array(await response.arrayBuffer());
   const type = response.headers.get("content-type") || "";
-  const text = /html|xml|text|json/.test(type) ? decode(new TextDecoder().decode(bytes).replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")) : "";
-  const finalUrl = response.url || url;
-  const accessPage = isSourceAccessPage(finalUrl, text);
+  const raw = new TextDecoder().decode(bytes);
+  let text = /html|xml|text|json/.test(type) ? decode(raw.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")) : "";
+  let unavailableReason = null;
+  if (apiUrl) {
+    let document = null;
+    try { document = JSON.parse(raw)?.docuLanguageResource || null; } catch { /* empty or not JSON */ }
+    const body = document?.htmlContent ? decode(String(document.htmlContent)) : "";
+    text = body ? [document.title, document.subtitle !== document.title ? document.subtitle : "", body].filter(Boolean).join(" ") : "";
+    if (!text) unavailableReason = "European Commission press release has no readable text";
+  }
+  // The recorded URL is the public page, not the API used to read it.
+  const finalUrl = apiUrl ? url : (response.url || url);
+  if (isSourceAccessPage(finalUrl, text)) unavailableReason = "source returned an access page, not the requested document";
+  else if (!unavailableReason && response.ok && isAppShell(text)) {
+    unavailableReason = "source page has no readable content (app shell or empty page)";
+  }
+  const onGovuk = /^https:\/\/(www\.)?gov\.uk\//.test(finalUrl);
+  const format = onGovuk ? govukFormat(raw) : null;
+  const firstPublished = onGovuk ? (raw.match(/<meta\s+name="govuk:first-published-at"\s+content="([^"]+)"/i)?.[1] || null) : null;
   return {
-    url, finalUrl, status: response.status, ok: response.ok && !accessPage, contentType: type,
+    url, finalUrl, status: response.status, ok: response.ok && !unavailableReason, contentType: type,
     fetchedAt: now().toISOString(), sha256: await sha256Hex(bytes), bytes: bytes.byteLength,
-    text: accessPage ? "" : text.slice(0, 60000),
-    ...(accessPage ? { unavailableReason: "source returned an access page, not the requested document" } : {}),
+    text: unavailableReason ? "" : text.slice(0, 60000),
+    ...(format ? { govukFormat: format } : {}),
+    ...(firstPublished ? { govukFirstPublishedAt: firstPublished } : {}),
+    ...(unavailableReason ? { unavailableReason } : {}),
   };
 }
 

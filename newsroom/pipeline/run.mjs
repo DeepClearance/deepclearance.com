@@ -4,12 +4,12 @@ import { dispatchScheduled, editionIsLive, latestPublished, sendPost } from "../
 import { attachGeneratedCard } from "./cards.mjs";
 import { isPrimaryUrl, loadConfig, postingMode } from "./config.mjs";
 import { storeLead } from "./dedup.mjs";
-import { draftFromEvidence } from "./draft.mjs";
+import { draftFromEvidence, modelSkipReason } from "./draft.mjs";
 import { fetchEvidence } from "./evidence.mjs";
 import { fetchFeed } from "./feeds.mjs";
 import { checkDraft } from "./guardrails.mjs";
 import { llmConfigured } from "./llm.mjs";
-import { chooseSlug, cleanTitle, fillerReason, isPlaceholderTitle } from "./quality.mjs";
+import { chooseSlug, cleanTitle, fillerReason, govukReferenceReason, isPlaceholderTitle, substanceReason } from "./quality.mjs";
 import { byPriority, draftPriority, rankLeads } from "./priority.mjs";
 import { gate, killSwitchOn } from "./scheduler.mjs";
 import { settingsStore } from "./settings.mjs";
@@ -84,11 +84,21 @@ export async function draftLeads(env, now) {
       if (leadFiller) { await mark("skipped", "filler: " + leadFiller); report.filler++; continue; }
       const evidence = [await fetchEvidence(lead.url, () => new Date(now))];
       if (!evidence[0].ok || !evidence[0].text) { await mark("skipped", evidence[0].unavailableReason || `source returned ${evidence[0].status}`); continue; }
+      // GOV.UK guidance, forms, regulations and manuals, read from the page's own document type.
+      const reference = govukReferenceReason({ url: evidence[0].finalUrl || lead.url, title: lead.title,
+        govukFormat: evidence[0].govukFormat, govukFirstPublishedAt: evidence[0].govukFirstPublishedAt, fetchedAt: evidence[0].fetchedAt });
+      if (reference) { await mark("skipped", "filler: " + reference); report.filler++; continue; }
       const draft = await draftFromEvidence(env, lead, evidence);
       if (!draft) { await mark("skipped", "no LLM configured"); continue; }
+      // The model may reject a page outright (manual, form, routine edit, zero-substance notice).
+      // "skipped" is final: only leads with status 'new' are drafted, so it is never retried.
+      const modelSkip = modelSkipReason(draft);
+      if (modelSkip) { await mark("skipped", "model: not news: " + modelSkip); report.notNews = (report.notNews || 0) + 1; continue; }
       // The slug comes from the headline, not the model (see quality.mjs).
       draft.title = cleanTitle(draft.title);
       draft.slug = chooseSlug(draft.slug, draft.title);
+      Object.assign(draft, { leadTitle: lead.title, govukFormat: evidence[0].govukFormat, govukFirstPublishedAt: evidence[0].govukFirstPublishedAt,
+        fetchedAt: evidence[0].fetchedAt });
       const check = checkDraft(draft, evidence, config);
       if (!draft.slug) { check.reasons.push("No usable slug from the title."); check.ok = false; }
       const slug = await uniqueSlug(env, check.ok ? draft.slug : `blocked-${lead.id}`);
@@ -168,7 +178,10 @@ export async function autoAdvance(env, now) {
       if (article.pipeline?.queueOnly === true || article.pipeline?.track === "claim-to-record") continue;
       const filler = fillerReason({ url: candidate.lead_url || article.sources?.[0]?.url || "",
         title: [candidate.lead_title, article.title].filter(Boolean).join(" "), summary: article.summary });
-      const reason = isPlaceholderTitle(article.title) ? "placeholder title" : filler;
+      // Drafts made before the substance floor existed are checked again before auto-publishing.
+      const thin = substanceReason({ url: candidate.lead_url || article.sources?.[0]?.url || "", title: article.title,
+        summary: article.summary, xCopy: article.xCopy, paragraphs: article.paragraphs, leadTitle: candidate.lead_title });
+      const reason = isPlaceholderTitle(article.title) ? "placeholder title" : filler || thin;
       if (!reason) { next = candidate; break; }
       await env.DB.prepare("UPDATE pipeline_items SET status = 'blocked', reasons = ?, updated_at = ? WHERE slug = ? AND status = 'drafted'")
         .bind(JSON.stringify(["Filler: " + reason + "."]), new Date(now).toISOString(), candidate.slug).run();
