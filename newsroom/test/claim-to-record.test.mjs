@@ -274,3 +274,33 @@ test("processClaims respects claimsPerRun budget cap and rejects drafts failing 
 test("draft prompt allows naming public officials and public figures when the primary filing names them", () => {
   assert.ok(SYSTEM_PROMPT.includes("private persons' names (public officials and public figures may be named when the primary filing names them)"));
 });
+
+test("runClaimIntake auto-creates the claims table and indexes on a fresh D1, with no migration file", async (t) => {
+  const DB = d1("schema.sql", "x-schema.sql", "pipeline-schema.sql");
+  DB.sql.exec("DROP TABLE IF EXISTS claims");
+  assert.equal(DB.sql.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'claims%'").all().length, 0);
+  const freshDate = new Date(NOW - 3600_000).toUTCString();
+  const rss = `<rss><channel><item><title>Blackstone spent $1.5M on Q3 lobbying</title><link>https://www.nytimes.com/2026/12/17/fresh.html</link><description>Report.</description><pubDate>${freshDate}</pubDate></item></channel></rss>`;
+  strictFetch(t, async (url) => {
+    if (url === "https://rss.nytimes.com/fresh.xml") return new Response(rss, { headers: { "content-type": "application/xml" } });
+  });
+  const env = { DB, CLAIM_FEEDS_JSON: JSON.stringify([{ id: "nyt", outlet: "NYT", url: "https://rss.nytimes.com/fresh.xml" }]) };
+  const report = await runClaimIntake(env, NOW);
+  assert.equal(report.intake.newClaims, 1);
+  assert.equal(report.process.skipped, "no LLM configured");
+  const names = DB.sql.prepare("SELECT name FROM sqlite_master WHERE name IN ('claims','claims_by_status','claims_by_seen') ORDER BY name").all().map((r) => r.name);
+  assert.deepEqual(names, ["claims", "claims_by_seen", "claims_by_status"]);
+  // Running again is idempotent and keeps existing rows.
+  const again = await runClaimIntake(env, NOW + 1000);
+  assert.equal(again.intake.newClaims, 0);
+  assert.equal(DB.sql.prepare("SELECT COUNT(*) AS n FROM claims").get().n, 1);
+});
+
+test("the auto-created claims table matches claims-schema.sql", async () => {
+  const fresh = d1("schema.sql", "x-schema.sql", "pipeline-schema.sql");
+  fresh.sql.exec("DROP TABLE claims");
+  await runClaimIntake({ DB: fresh, CLAIM_FEEDS_JSON: "[]" }, NOW);
+  const migrated = d1("schema.sql", "x-schema.sql", "pipeline-schema.sql", "claims-schema.sql");
+  const ddl = (DB) => DB.sql.prepare("SELECT type, name, sql FROM sqlite_master WHERE name LIKE 'claims%' ORDER BY name").all().map((r) => ({ ...r }));
+  assert.deepEqual(ddl(fresh), ddl(migrated));
+});

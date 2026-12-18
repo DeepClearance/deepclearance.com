@@ -133,6 +133,46 @@ Reply with JSON only:
  "recordNumber": "number with unit from the primary record if comparing numbers, else empty string",
  "explanation": "one plain sentence explaining the difference or why it does not pass"}`;
 
+// The claims table (claims-schema.sql) is created by the Worker itself, so no manual D1 migration is
+// needed after deploy. Cached per database binding in the isolate; a failure clears the cache so the next run retries.
+const claimsSchemaReady = new WeakMap();
+export function ensureClaimsSchema(env) {
+  const db = env.DB;
+  if (!claimsSchemaReady.has(db)) {
+    const ready = (async () => {
+      await db.prepare(CLAIMS_TABLE).run();
+      await db.prepare("CREATE INDEX IF NOT EXISTS claims_by_status ON claims (status, id)").run();
+      await db.prepare("CREATE INDEX IF NOT EXISTS claims_by_seen ON claims (seen_at)").run();
+    })().catch((error) => { claimsSchemaReady.delete(db); throw error; });
+    claimsSchemaReady.set(db, ready);
+  }
+  return claimsSchemaReady.get(db);
+}
+
+const CLAIMS_TABLE = `CREATE TABLE IF NOT EXISTS claims (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  outlet TEXT NOT NULL,
+  claim_url TEXT NOT NULL,
+  url_hash TEXT NOT NULL UNIQUE,
+  claim_text TEXT NOT NULL,
+  published_at TEXT,
+  seen_at TEXT NOT NULL,
+  entities TEXT,
+  assertion TEXT,
+  numbers TEXT,
+  claim_type TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','queued','rejected','skipped','failed')),
+  registry TEXT,
+  record_url TEXT,
+  record_sha256 TEXT,
+  verdict TEXT,
+  quote TEXT,
+  reason TEXT,
+  draft_slug TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`;
+
 export async function normalizeClaim(env, claim) {
   const user = `OUTLET: ${claim.outlet}\nCLAIM TEXT: ${claim.claim_text}\nPUBLISHED: ${claim.published_at || "unknown"}`;
   const reply = await complete(env, NORMALIZE_PROMPT, user);
@@ -323,6 +363,7 @@ export async function processClaims(env, now = Date.now()) {
 }
 
 export async function runClaimIntake(env, now = Date.now()) {
+  await ensureClaimsSchema(env);
   const report = {
     intake: await intakeClaims(env, now),
     process: await processClaims(env, now),
