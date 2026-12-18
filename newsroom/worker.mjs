@@ -5,6 +5,7 @@ import { publishEdition, publishProblem, webUrl } from "./lib/editions.mjs";
 import { createSession, endSession } from "./lib/session.mjs";
 import * as ledger from "./lib/ledger.mjs";
 import { HARD_MAX_PER_HOUR, loadConfig, postingMode } from "./pipeline/config.mjs";
+import { runClaimIntake } from "./pipeline/claims.mjs";
 import { runPipeline } from "./pipeline/run.mjs";
 import { attachGeneratedCard, cardInputs } from "./pipeline/cards.mjs";
 import { gate, killSwitchOn } from "./pipeline/scheduler.mjs";
@@ -256,9 +257,13 @@ async function route(request, env) {
   return json({ error: "Not found." }, 404);
 }
 
+export const CLAIM_INTAKE_CRON = "*/30 * * * *";
+
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runPipeline(env, controller.scheduledTime || Date.now()).catch((error) => console.error(error)));
+    const now = controller.scheduledTime || Date.now();
+    const job = controller.cron === CLAIM_INTAKE_CRON ? runClaimIntake(env, now) : runPipeline(env, now);
+    ctx.waitUntil(job.catch((error) => console.error(error)));
   },
   async fetch(request, env) {
     try { return await route(request, env); }
