@@ -1,5 +1,6 @@
 import { sha256Hex } from "../lib/seal.mjs";
 import { decode } from "./feeds.mjs";
+import { billRef, CRS_MARKER } from "./editorial.mjs";
 
 // An access interstitial can return HTTP 200 on an allowlisted government domain.
 export function isSourceAccessPage(url, text = "") {
@@ -77,6 +78,20 @@ export function isAppShell(text) {
   return false;
 }
 
+// The latest Congressional Research Service summary of a bill, as plain text, or "". Bill metadata
+// alone (title, sponsor, latest action) cannot say what a bill does; the summary can.
+export async function fetchCrsSummary(ref, env = {}) {
+  if (!ref) return "";
+  const key = env?.CONGRESS_API_KEY || "DEMO_KEY";
+  try {
+    const response = await get("https://api.congress.gov/v3/bill/" + ref.congress + "/" + ref.type + "/" + ref.number + "/summaries?api_key=" + encodeURIComponent(key) + "&format=json");
+    if (!response.ok) return "";
+    const summaries = JSON.parse(await response.text())?.summaries || [];
+    const latest = summaries.filter((item) => item?.text).sort((a, b) => String(a.updateDate || a.actionDate || "").localeCompare(String(b.updateDate || b.actionDate || ""))).pop();
+    return latest ? decode(String(latest.text)).slice(0, 12000) : "";
+  } catch { return ""; }
+}
+
 function formatCongressBill(raw) {
   let bill = null;
   try { bill = JSON.parse(raw)?.bill || null; } catch { return ""; }
@@ -141,9 +156,20 @@ export async function fetchEvidence(url, now = () => new Date(), env = {}) {
   } else if (congressApi) {
     text = response.ok ? formatCongressBill(raw) : "";
     if (response.ok && !text) unavailableReason = "Congress.gov bill record has no readable text";
+    if (text) {
+      const crs = await fetchCrsSummary(billRef(url), env);
+      if (crs) text += " " + CRS_MARKER + ": " + crs;
+    }
   } else if (clApi) {
     text = response.ok ? formatCourtListenerRecord(raw) : "";
     if (response.ok && !text) unavailableReason = "CourtListener record has no readable text";
+  }
+  // A govinfo bill details page lists only metadata and file links. Add the bill's CRS summary when
+  // there is one, so the draft can say what the bill does.
+  const govinfoBill = !apiUrl && billRef(url);
+  if (govinfoBill && response.ok && text) {
+    const crs = await fetchCrsSummary(govinfoBill, env);
+    if (crs) text += " " + CRS_MARKER + ": " + crs;
   }
   // The recorded URL is the public page, not the API used to read it.
   const finalUrl = apiUrl ? url : (response.url || url);
