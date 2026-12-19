@@ -1,7 +1,8 @@
 import { checkPost, composePost } from "../lib/x-text.mjs";
 import { isPrimaryUrl } from "./config.mjs";
 import { normalizeForQuote } from "./evidence.mjs";
-import { fillerReason, homepageLinkIn, substanceReason, isPlaceholderTitle, sentenceCount, unexplainedAcronyms, X_MAX_SENTENCES, roboticCaptionReason } from "./quality.mjs";
+import { fillerReason, homepageLinkIn, substanceReason, isPlaceholderTitle, sentenceCount, unexplainedAcronyms, X_MAX_SENTENCES, roboticCaptionReason, legislativePlumbingReason } from "./quality.mjs";
+import { editorialReason, billSubstanceReason } from "./editorial.mjs";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -34,6 +35,18 @@ export function checkDraft(draft, evidence, config) {
   const thin = substanceReason({ ...draft, url: claims.find((claim) => claim.primary)?.sourceUrl || "",
     leadTitle: draft?.leadTitle, govukFormat: draft?.govukFormat, govukFirstPublishedAt: draft?.govukFirstPublishedAt, fetchedAt: draft?.fetchedAt });
   if (thin && !filler) reasons.push("Low substance: " + thin + ".");
+  // Editorial beat gate and metadata-only bill stubs (2026-12-19). The lead's feed summary and the
+  // fetched source text (with the CRS summary for bills) are both considered.
+  const primaryUrl = claims.find((claim) => claim.primary)?.sourceUrl || "";
+  const sourceText = evidence.map((item) => item?.text || "").join("\n");
+  const sourceId = draft?.sourceId || "";
+  const editorial = editorialReason({ sourceId, url: primaryUrl || draft?.leadUrl || "", title: [draft?.leadTitle, draft?.title].filter(Boolean).join(" "),
+    summary: draft?.leadSummary || "", text: sourceText });
+  if (editorial) reasons.push("Editorial gate: " + editorial.code + ": " + editorial.reason + ".");
+  const stub = billSubstanceReason({ sourceId, url: primaryUrl || draft?.leadUrl || "", sourceText });
+  if (stub) reasons.push("Editorial gate: " + stub.code + ": " + stub.reason + ".");
+  const plumbing = legislativePlumbingReason(draft?.xCopy);
+  if (plumbing) reasons.push("Legislative-plumbing X copy: " + plumbing + ".");
   const robotic = roboticCaptionReason(draft?.xCopy);
   if (robotic) reasons.push("Robotic X copy: " + robotic + ".");
   if (homepageLinkIn(draft?.xCopy)) reasons.push("X copy links to a site homepage, not the source.");

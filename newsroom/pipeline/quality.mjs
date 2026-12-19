@@ -265,3 +265,28 @@ export function roboticCaptionReason(xCopy) {
   for (const [pattern, reason] of ROBOTIC_PATTERNS) if (pattern.test(text)) return reason;
   return null;
 }
+
+// Legislative-plumbing X copy (Josh, 2026-12-19: routine congress.gov bill stubs). Procedural
+// tracking text instead of what the measure changes: latest action, presentation to the President,
+// sponsor and introduction date, committee referral, calendar placement.
+const PLUMBING_PATTERNS = [
+  [/\bthe latest action (?:is|was|on|marks|taken)\b|\blatest action (?:is|was) (?:taken|the)\b|\bits latest action\b/i, "reports the bill's latest procedural action"],
+  [/\bawaits? (?:the president(?:'|\u2019)s (?:action|signature|decision)|presidential action)\b/i, "reports that the bill awaits the President"],
+  [/\b(?:was |were |has been |have been |is )?presented to the president\b|\bpresented the .{0,120} to the president\b/i, "reports that the bill was presented to the President"],
+  [/\b(?:the end|marks the end) of congressional consideration\b/i, "reports the end of congressional consideration"],
+  [/\b(?:was|were|is|been) (?:referred|sent) to the (?:committee|subcommittee|house committee|senate committee)\b|\breferred to the (?:committee|subcommittee) on\b/i, "reports a committee referral"],
+  [/\bplaced on the (?:senate |house )?(?:legislative |union )?calendar\b/i, "reports a calendar placement"],
+];
+// "The bill was introduced by Rep. X on March 17" is plumbing when the caption never says what the
+// measure does. A caption that states the change ("which would require agencies to ...") passes.
+const INTRODUCED_BY = /\b(?:was|were) (?:introduced|sponsored) (?:by|in|on|to)\b|\b(?:sponsored|introduced) by (?:sen|rep|senator|representative|mr|ms|mrs)\b|\bthe bill was introduced\b|\b(?:senate|house(?: of representatives)?) introduced\b/i;
+const STATES_CHANGE = /\b(?:would|will|requires?|prohibits?|bans?|expands?|raises?|lowers?|cuts?|creates?|establish(?:es)?|directs?|allows?|bars?|blocks?|sanctions?|authoriz\w*|extends? (?:protections|penalties)|imposes?|funds?|repeals?|restricts?|mandates?)\b/i;
+
+// Why xCopy is legislative-plumbing filler, or null.
+export function legislativePlumbingReason(xCopy) {
+  const text = String(xCopy ?? "").replace(/https?:\/\/\S+/g, " ");
+  if (!text.trim()) return null;
+  for (const [pattern, reason] of PLUMBING_PATTERNS) if (pattern.test(text)) return reason;
+  if (INTRODUCED_BY.test(text) && !STATES_CHANGE.test(text)) return "reports who introduced the bill without saying what it changes";
+  return null;
+}
