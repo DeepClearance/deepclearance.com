@@ -1,5 +1,6 @@
 import { isPrimaryUrl } from "./config.mjs";
 import { DEFAULT_STAKES_THRESHOLD, editorialReason, scoreStakes } from "./editorial.mjs";
+import { activePrimaryLookup } from "./active-lookup.mjs";
 import { fetchEvidence, isAppShell } from "./evidence.mjs";
 import { fetchRegistryRecords, parseBillRef, routeRegistries } from "./registries.mjs";
 
@@ -242,12 +243,42 @@ export async function matchWireTipToPrimaryRecord(tip, primaryDomains, env = {},
     };
   }
 
-  // 3. Hard fail-closed: never allow a wire-only claim without a verified primary record.
+  // 3. NEW (additive): active primary-source API lookup. Runs only when (1) and (2) found nothing and
+  //    the tip already passed beat + stakes. Attaches a record only when it is a verified HTTP 200
+  //    non-PDF primary document with entity/topic and date overlap.
+  const active = await activePrimaryLookup(
+    { title, summary, url: tipUrl, publishedAt: tip?.publishedAt || tip?.published_at || null },
+    signals, primaryDomains, env, now,
+    { budget: options.activeLookupBudget, fetchImpl: options.fetchImpl, maxQueries: options.maxActiveQueries },
+  ).catch(() => ({ ok: false, reason: "active lookup error", attempts: [] }));
+  if (active?.ok && active.url && isPrimaryUrl(active.url, primaryDomains) && String(active.excerpt || "").trim().length >= 40) {
+    return {
+      ok: true,
+      url: active.url,
+      registry: active.api,
+      fetchedAt: active.fetchedAt,
+      excerpt: active.excerpt,
+      signals,
+      stakes,
+      outlet,
+      provenance: {
+        method: "active_api_search",
+        api: active.api,
+        matched: active.matched,
+        wireTipTitle: title,
+        wireTipUrl: tipUrl,
+        outlet,
+      },
+    };
+  }
+
+  // 4. Hard fail-closed: never allow a wire-only claim without a verified primary record.
   return {
     ok: false,
     code: "unresolved_wire_tip",
     reason: "no verified primary record matched wire tip",
     stakes,
     url: null,
+    activeLookup: active?.attempts || [],
   };
 }

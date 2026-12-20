@@ -10,6 +10,7 @@ import { complete, llmConfigured, parseJsonReply } from "./llm.mjs";
 import { draftPriority } from "./priority.mjs";
 import { chooseSlug, cleanTitle, fillerReason } from "./quality.mjs";
 import { matchWireTipToPrimaryRecord } from "./lead-resolver.mjs";
+import { createActiveLookupBudget } from "./active-lookup.mjs";
 import { fetchRegistryRecords, routeRegistries } from "./registries.mjs";
 import { settingsStore } from "./settings.mjs";
 
@@ -378,16 +379,18 @@ export async function resolveNewsroomLeads(env, now = Date.now()) {
   const { results: claims } = await env.DB.prepare(
     "SELECT * FROM claims WHERE status = 'new' AND seen_at >= ? ORDER BY id DESC LIMIT ?",
   ).bind(cutoff, limit).all();
-  const report = { checked: 0, resolved: 0, lowStakes: 0, unresolved: 0 };
+  const report = { checked: 0, resolved: 0, lowStakes: 0, unresolved: 0, activeResolved: 0 };
+  // Bounded active API lookups per run (default 5 tips), shared across this run's wire tips.
+  const activeLookupBudget = createActiveLookupBudget(config.cadence.activeLookupTipsPerRun ?? undefined);
   for (const claim of claims) {
     report.checked++;
     if (isPrimaryUrl(claim.claim_url, config.primaryDomains)) continue;
     const matched = await matchWireTipToPrimaryRecord(
-      { title: claim.claim_text, summary: "", url: claim.claim_url, outlet: claim.outlet },
+      { title: claim.claim_text, summary: "", url: claim.claim_url, outlet: claim.outlet, publishedAt: claim.published_at || null },
       config.primaryDomains,
       env,
       () => new Date(now),
-      { minStakesScore: config.cadence.minStakesScore },
+      { minStakesScore: config.cadence.minStakesScore, activeLookupBudget },
     ).catch(() => ({ ok: false, code: "unresolved_wire_tip" }));
     if (!matched?.ok || !matched.url || !isPrimaryUrl(matched.url, config.primaryDomains)) {
       if (matched?.code === "low_stakes" || matched?.code === "off_beat_low_value") report.lowStakes++;
@@ -404,7 +407,10 @@ export async function resolveNewsroomLeads(env, now = Date.now()) {
       publishedAt: claim.published_at || null,
       via: claim.claim_url,
     }, now);
-    if (stored) report.resolved++;
+    if (stored) {
+      report.resolved++;
+      if (matched.provenance?.method === "active_api_search") report.activeResolved++;
+    }
   }
   return report;
 }
