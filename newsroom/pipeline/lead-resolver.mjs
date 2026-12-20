@@ -1,4 +1,5 @@
 import { isPrimaryUrl } from "./config.mjs";
+import { DEFAULT_STAKES_THRESHOLD, editorialReason, scoreStakes } from "./editorial.mjs";
 import { fetchEvidence, isAppShell } from "./evidence.mjs";
 import { fetchRegistryRecords, parseBillRef, routeRegistries } from "./registries.mjs";
 
@@ -156,12 +157,97 @@ export async function resolvePrimarySource(candidate, primaryDomains, env = {}, 
         const verified = await fetchEvidence(record.finalUrl, now, env);
         if (!verified.ok || !verified.text || !isPrimaryUrl(verified.finalUrl, primaryDomains)) continue;
         if (!recordMatchesSignals({ ...record, finalUrl: verified.finalUrl, text: verified.text }, signals)) continue;
-        return { url: verified.finalUrl, registry: record.registry, fetchedAt: verified.fetchedAt, signals };
+        return { url: verified.finalUrl, registry: record.registry, fetchedAt: verified.fetchedAt, excerpt: verified.text.slice(0, 1200), signals };
       } catch {
         continue;
       }
     }
-    return { url: record.finalUrl, registry: record.registry, fetchedAt: record.fetchedAt, signals };
+    return { url: record.finalUrl, registry: record.registry, fetchedAt: record.fetchedAt, excerpt: String(record.text || "").slice(0, 1200), signals };
   }
   return null;
+}
+
+// Extracts any explicit primary-domain URLs embedded in a wire tip or summary.
+export function extractPrimaryUrls(text, primaryDomains = []) {
+  const urls = [];
+  for (const match of String(text ?? "").matchAll(/https?:\/\/[^\s<>"')\]]+/gi)) {
+    const candidate = match[0].replace(/[.,;:!?]+$/, "");
+    if (isPrimaryUrl(candidate, primaryDomains) && !urls.includes(candidate)) urls.push(candidate);
+  }
+  return urls;
+}
+
+// Fail-closed wire-tip primary-document matcher (Josh, 2026-12-20):
+// Wire/major-outlet feeds are tip-only. Every tip must:
+//   1) Pass the editorial beat gate and stakes scorer before chasing registries.
+//   2) Resolve to a verified primary document under primaryDomains (either an explicit primary URL
+//      linked in the tip or a high-confidence registry match) with substantive, entity-matching text.
+//   3) Fail closed (unresolved_wire_tip) whenever no verified primary record is attached.
+export async function matchWireTipToPrimaryRecord(tip, primaryDomains, env = {}, now = () => new Date(), options = {}) {
+  const title = String(tip?.title || tip?.claim_text || "").trim();
+  const summary = String(tip?.summary || "").trim();
+  const tipUrl = String(tip?.url || tip?.claim_url || "").trim();
+  const outlet = String(tip?.outlet || "").trim();
+  const threshold = Number(options.minStakesScore ?? DEFAULT_STAKES_THRESHOLD);
+
+  const editorial = editorialReason({ sourceId: "wire-tip", url: tipUrl, title, summary, requireBeat: false });
+  if (editorial) {
+    return { ok: false, code: editorial.code, reason: editorial.reason, stakes: null, url: null };
+  }
+
+  const stakes = scoreStakes({ sourceId: "wire-tip", url: tipUrl, title, summary, kind: "wire_tip" }, { threshold });
+  if (!stakes.pass) {
+    return { ok: false, code: "low_stakes", reason: stakes.reason, stakes, url: null };
+  }
+
+  const rawText = [title, summary].filter(Boolean).join(" ");
+  const signals = extractLeadSignals(rawText);
+
+  // 1. Check any explicit primary-domain URL linked in the wire tip first.
+  const embedded = extractPrimaryUrls([tipUrl, title, summary].filter(Boolean).join(" "), primaryDomains);
+  for (const primaryCandidate of embedded) {
+    try {
+      const verified = await fetchEvidence(primaryCandidate, now, env);
+      if (!verified.ok || !verified.text || verified.text.length < 80 || !isPrimaryUrl(verified.finalUrl, primaryDomains)) continue;
+      if (signals.entities.length || signals.billRef || signals.docketRef || signals.caseName) {
+        if (!recordMatchesSignals({ ok: true, pdfOnly: false, finalUrl: verified.finalUrl, text: verified.text }, signals)) continue;
+      }
+      return {
+        ok: true,
+        url: verified.finalUrl,
+        registry: "direct_primary_link",
+        fetchedAt: verified.fetchedAt,
+        excerpt: verified.text.slice(0, 1200),
+        signals,
+        stakes,
+        outlet,
+      };
+    } catch {
+      continue;
+    }
+  }
+
+  // 2. Fall back to primary-record registries (Federal Register, CourtListener, DOJ, Congress, SEC, USASpending, FARA, White House).
+  const resolved = await resolvePrimarySource({ title, summary }, primaryDomains, env, now).catch(() => null);
+  if (resolved?.url && isPrimaryUrl(resolved.url, primaryDomains) && String(resolved.excerpt || "").trim().length >= 40) {
+    return {
+      ok: true,
+      url: resolved.url,
+      registry: resolved.registry,
+      fetchedAt: resolved.fetchedAt,
+      excerpt: resolved.excerpt,
+      signals: resolved.signals || signals,
+      stakes,
+      outlet,
+    };
+  }
+
+  // 3. Hard fail-closed: never allow a wire-only claim without a verified primary record.
+  return {
+    ok: false,
+    code: "unresolved_wire_tip",
+    reason: "no verified primary record matched wire tip",
+    stakes,
+    url: null,
+  };
 }

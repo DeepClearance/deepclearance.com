@@ -1,5 +1,5 @@
 {
-  "_note": "Primary-source beats for Deep Clearance (charter: institutional mechanisms and incentives, monetary/economic context, public records). Each item is an issuer's own feed. Override with the SOURCES_JSON Worker var (same shape). All URLs returned HTTP 200 on 2026-11-26; the 23 added 2026-12-10 returned 200 and parsed from the box. The cron reads cadence.feedsPerRun feeds per run, round robin.",
+  "_note": "Primary-source beats for Deep Clearance (charter: institutional mechanisms and incentives, monetary/economic context, public records, and buried public-record mines). Each item is an issuer's own feed or public JSON API. Override with the SOURCES_JSON Worker var (same shape). All newly added buried-record mines returned HTTP 200 and parsed live from the box on 2026-12-20. The cron reads cadence.feedsPerRun feeds per run, round robin.",
   "sources": [
     {
       "id": "fed-press",
@@ -63,7 +63,8 @@
       "name": "GAO reports and testimonies",
       "kind": "feed",
       "url": "https://www.gao.gov/rss/reports.xml",
-      "beat": "oversight"
+      "beat": "oversight",
+      "tier": "buried_record"
     },
     {
       "id": "cbo-publications",
@@ -98,7 +99,8 @@
       "name": "SEC litigation releases",
       "kind": "feed",
       "url": "https://www.sec.gov/enforcement-litigation/litigation-releases/rss",
-      "beat": "courts-enforcement"
+      "beat": "courts-enforcement",
+      "tier": "buried_record"
     },
     {
       "id": "sec-statements",
@@ -140,7 +142,8 @@
       "name": "Federal Register significant documents",
       "kind": "feed",
       "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bsignificant%5D=1",
-      "beat": "rules"
+      "beat": "rules",
+      "tier": "buried_record"
     },
     {
       "id": "war-dept-releases",
@@ -297,7 +300,8 @@
       "kind": "feed",
       "url": "https://www.courtlistener.com/feed/search/?type=r&q=&court=dcd",
       "beat": "courts-enforcement",
-      "maxItems": 20
+      "maxItems": 20,
+      "tier": "buried_record"
     },
     {
       "id": "courtlistener-nysd-dockets",
@@ -305,7 +309,8 @@
       "kind": "feed",
       "url": "https://www.courtlistener.com/feed/search/?type=r&q=&court=nysd",
       "beat": "courts-enforcement",
-      "maxItems": 20
+      "maxItems": 20,
+      "tier": "buried_record"
     },
     {
       "id": "courtlistener-dcd-opinions",
@@ -313,7 +318,8 @@
       "kind": "feed",
       "url": "https://www.courtlistener.com/feed/search/?type=o&q=&court=dcd",
       "beat": "courts-enforcement",
-      "maxItems": 20
+      "maxItems": 20,
+      "tier": "buried_record"
     },
     {
       "id": "courtlistener-nysd-opinions",
@@ -321,6 +327,130 @@
       "kind": "feed",
       "url": "https://www.courtlistener.com/feed/search/?type=o&q=&court=nysd",
       "beat": "courts-enforcement",
+      "maxItems": 20,
+      "tier": "buried_record"
+    },
+    {
+      "id": "doj-oig",
+      "name": "DOJ Office of the Inspector General reports",
+      "kind": "feed",
+      "url": "https://oig.justice.gov/rss.xml",
+      "beat": "oversight",
+      "tier": "buried_record"
+    },
+    {
+      "id": "courtlistener-dcd-foia",
+      "name": "CourtListener D.C. federal district court FOIA litigation",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=r&q=FOIA&court=dcd",
+      "beat": "foia",
+      "tier": "buried_record",
+      "maxItems": 20
+    },
+    {
+      "id": "courtlistener-dcd-unsealed",
+      "name": "CourtListener D.C. federal district court unsealed filings",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=r&q=unsealed&court=dcd",
+      "beat": "courts-enforcement",
+      "tier": "buried_record",
+      "maxItems": 20
+    },
+    {
+      "id": "courtlistener-nysd-unsealed",
+      "name": "CourtListener SDNY federal district court unsealed filings",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=r&q=unsealed&court=nysd",
+      "beat": "courts-enforcement",
+      "tier": "buried_record",
+      "maxItems": 20
+    },
+    {
+      "id": "courtlistener-vaed-dockets",
+      "name": "CourtListener EDVA federal district court RECAP dockets",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=r&q=&court=vaed",
+      "beat": "courts-enforcement",
+      "tier": "buried_record",
+      "maxItems": 20
+    },
+    {
+      "id": "courtlistener-cand-dockets",
+      "name": "CourtListener NDCA federal district court RECAP dockets",
+      "kind": "feed",
+      "url": "https://www.courtlistener.com/feed/search/?type=r&q=&court=cand",
+      "beat": "courts-enforcement",
+      "tier": "buried_record",
+      "maxItems": 20
+    },
+    {
+      "id": "ofac-sanctions",
+      "name": "OFAC sanctions designations (Federal Register)",
+      "kind": "feed",
+      "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=foreign-assets-control-office",
+      "beat": "sanctions",
+      "tier": "buried_record",
+      "maxItems": 15
+    },
+    {
+      "id": "bis-export-controls",
+      "name": "Commerce BIS export controls and Entity List (Federal Register)",
+      "kind": "feed",
+      "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=industry-and-security-bureau",
+      "beat": "sanctions",
+      "tier": "buried_record",
+      "maxItems": 15
+    },
+    {
+      "id": "usaspending-sole-source",
+      "name": "USASpending federal sole-source contracts ($10M+)",
+      "kind": "feed",
+      "format": "usaspending-sole-source",
+      "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+      "beat": "contracts",
+      "tier": "buried_record",
+      "maxItems": 15
+    },
+    {
+      "id": "cftc-enforcement",
+      "name": "CFTC enforcement actions",
+      "kind": "feed",
+      "url": "https://www.cftc.gov/RSS/RSSENF/rssenf.xml",
+      "beat": "courts-enforcement",
+      "tier": "buried_record"
+    },
+    {
+      "id": "fed-enforcement",
+      "name": "Federal Reserve Board enforcement actions",
+      "kind": "feed",
+      "url": "https://www.federalreserve.gov/feeds/press_enforcement.xml",
+      "beat": "courts-enforcement",
+      "tier": "buried_record"
+    },
+    {
+      "id": "fincen-actions",
+      "name": "FinCEN special measures and enforcement rules (Federal Register)",
+      "kind": "feed",
+      "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=financial-crimes-enforcement-network",
+      "beat": "courts-enforcement",
+      "tier": "buried_record",
+      "maxItems": 15
+    },
+    {
+      "id": "occ-bulletins",
+      "name": "OCC supervisory bulletins",
+      "kind": "feed",
+      "url": "https://www.occ.gov/rss/occ_bulletins.xml",
+      "beat": "regulators",
+      "tier": "buried_record"
+    },
+    {
+      "id": "federal-register-significant-rules",
+      "name": "Federal Register significant final rules",
+      "kind": "feed",
+      "url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Btype%5D%5B%5D=RULE&conditions%5Bsignificant%5D=1",
+      "beat": "rules",
+      "tier": "buried_record",
       "maxItems": 20
     }
   ],
@@ -406,45 +536,53 @@
     "trust the plan",
     "they don't want you to know",
     "do your own research",
-    "\ud83d\udea8",
-    "\u2014",
+    "🚨",
+    "—",
     "classified documents are in the index"
   ],
   "claimFeeds": [
     {
       "id": "nyt-homepage",
       "outlet": "NYT",
-      "url": "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml"
+      "url": "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml",
+      "role": "wire_tip"
     },
     {
       "id": "politico-politics",
       "outlet": "Politico",
-      "url": "https://rss.politico.com/politics-news.xml"
+      "url": "https://rss.politico.com/politics-news.xml",
+      "role": "wire_tip"
     },
     {
       "id": "wapo-world",
       "outlet": "Washington Post",
-      "url": "https://feeds.washingtonpost.com/rss/world"
+      "url": "https://feeds.washingtonpost.com/rss/world",
+      "role": "wire_tip"
     },
     {
       "id": "bbc-world",
       "outlet": "BBC",
-      "url": "https://feeds.bbci.co.uk/news/world/rss.xml"
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "role": "wire_tip"
     },
     {
       "id": "guardian-world",
       "outlet": "The Guardian",
-      "url": "https://www.theguardian.com/world/rss"
+      "url": "https://www.theguardian.com/world/rss",
+      "role": "wire_tip"
     },
     {
       "id": "thehill",
       "outlet": "The Hill",
-      "url": "https://thehill.com/feed/"
+      "url": "https://thehill.com/feed/",
+      "role": "wire_tip"
     },
     {
       "id": "aljazeera",
       "outlet": "Al Jazeera",
-      "url": "https://www.aljazeera.com/xml/rss/all.xml"
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "role": "wire_tip"
     }
-  ]
+  ],
+  "_claimFeedsNote": "Tip-only wire and major-outlet RSS feeds (role: wire_tip). NEVER treated as primary sources: every wire tip must pass the stakes gate and resolve to a verified primary record (fail-closed: dropped if unresolved). All 7 feeds returned HTTP 200 XML live on 2026-12-20."
 }

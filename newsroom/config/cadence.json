@@ -3,11 +3,24 @@
   "postsPerDay": 60,
   "minGapMinutes": 20,
   "maxPerHour": 6,
-  "quietHoursUtc": [0, 0],
-  "peakWindowsUtc": [[13, 17], [19, 22]],
+  "quietHoursUtc": [
+    0,
+    0
+  ],
+  "peakWindowsUtc": [
+    [
+      13,
+      17
+    ],
+    [
+      19,
+      22
+    ]
+  ],
   "offPeakGapMultiplier": 1,
   "draftsPerRun": 3,
   "deployMinGapMinutes": 10,
   "leadMaxAgeHours": 24,
-  "draftMaxAgeHours": 6
+  "draftMaxAgeHours": 6,
+  "minStakesScore": 4
 }

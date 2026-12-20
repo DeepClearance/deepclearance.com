@@ -63,6 +63,70 @@ export function courtListenerApiUrl(url, env = {}) {
   return null;
 }
 
+// Federal Register HTML document pages can return an unblock.federalregister.gov interstitial to
+// programmatic fetches. The official JSON API (/api/v1/documents/<doc_num>.json) and its body_html_url
+// serve the exact same document without the interstitial while keeping the public URL as finalUrl.
+export function federalRegisterApiUrl(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return null; }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== "www.federalregister.gov" && host !== "federalregister.gov") return null;
+  const match = parsed.pathname.match(/^\/documents\/\d{4}\/\d{2}\/\d{2}\/([A-Za-z0-9-]+)(?:\/|$)/i);
+  if (!match) return null;
+  return `https://www.federalregister.gov/api/v1/documents/${encodeURIComponent(match[1])}.json`;
+}
+
+// USASpending award pages are an SPA shell. The official v2 awards JSON endpoint serves the exact
+// award details (recipient, total obligation, agency, sole-source competition status, description).
+export function usaspendingApiUrl(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return null; }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== "www.usaspending.gov" && host !== "usaspending.gov") return null;
+  const match = parsed.pathname.match(/^\/award\/([^/?#]+)(?:\/|$)/i);
+  if (!match) return null;
+  return `https://api.usaspending.gov/api/v2/awards/${encodeURIComponent(decodeURIComponent(match[1]))}/`;
+}
+
+function formatFederalRegisterDocument(raw, bodyHtml = "") {
+  let doc = null;
+  try { doc = JSON.parse(raw); } catch { return ""; }
+  if (!doc || typeof doc !== "object") return "";
+  const agencies = (doc.agencies || []).map((a) => a.name || a.raw_name).filter(Boolean).join(", ");
+  const body = bodyHtml ? decode(String(bodyHtml).replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")) : "";
+  const parts = [
+    doc.title || "",
+    doc.document_number ? `Federal Register Document ${doc.document_number}` + (doc.type ? ` (${doc.type})` : "") + "." : "",
+    agencies ? `Agencies: ${agencies}.` : "",
+    doc.action ? `Action: ${doc.action}.` : "",
+    doc.publication_date ? `Published: ${doc.publication_date}.` : "",
+    doc.effective_on ? `Effective: ${doc.effective_on}.` : "",
+    doc.abstract ? decode(String(doc.abstract)) : "",
+    body ? body.slice(0, 24000) : "",
+  ];
+  return parts.filter(Boolean).join(" ").trim();
+}
+
+function formatUsaspendingAward(raw) {
+  let data = null;
+  try { data = JSON.parse(raw); } catch { return ""; }
+  if (!data || typeof data !== "object") return "";
+  const amount = Number(data.total_obligation);
+  const formatted = Number.isFinite(amount) ? `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "";
+  const extent = data.latest_transaction_contract_data?.extent_competed_description || "";
+  const parts = [
+    data.piid ? `Federal contract award ${data.piid}.` : "",
+    data.recipient?.recipient_name ? `Recipient: ${data.recipient.recipient_name}.` : "",
+    formatted ? `Total obligation: ${formatted}.` : "",
+    data.awarding_agency?.toptier_agency?.name ? `Awarding agency: ${data.awarding_agency.toptier_agency.name}` + (data.awarding_agency?.subtier_agency?.name ? ` (${data.awarding_agency.subtier_agency.name})` : "") + "." : "",
+    extent ? `Competition: ${extent}.` : "",
+    data.period_of_performance?.start_date ? `Start date: ${data.period_of_performance.start_date}.` : "",
+    data.period_of_performance?.end_date ? `End date: ${data.period_of_performance.end_date}.` : "",
+    data.description ? `Description: ${decode(String(data.description))}` : "",
+  ];
+  return parts.filter(Boolean).join(" ").trim();
+}
+
 // GOV.UK pages carry their document type in <meta name="govuk:format">, e.g. "guidance", "form", "news_story".
 export function govukFormat(html) {
   const match = String(html ?? "").match(/<meta\s+name="govuk:format"\s+content="([^"]+)"/i);
@@ -139,7 +203,9 @@ export async function fetchEvidence(url, now = () => new Date(), env = {}) {
   const ecApi = pressCornerApiUrl(url);
   const congressApi = ecApi ? null : congressApiUrl(url, env);
   const clApi = ecApi || congressApi ? null : courtListenerApiUrl(url, env);
-  const apiUrl = ecApi || congressApi || clApi;
+  const frApi = ecApi || congressApi || clApi ? null : federalRegisterApiUrl(url);
+  const usaApi = ecApi || congressApi || clApi || frApi ? null : usaspendingApiUrl(url);
+  const apiUrl = ecApi || congressApi || clApi || frApi || usaApi;
   const headers = clApi && env?.COURTLISTENER_TOKEN ? { authorization: `Token ${env.COURTLISTENER_TOKEN}` } : {};
   const response = await get(apiUrl || url, headers);
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -163,6 +229,22 @@ export async function fetchEvidence(url, now = () => new Date(), env = {}) {
   } else if (clApi) {
     text = response.ok ? formatCourtListenerRecord(raw) : "";
     if (response.ok && !text) unavailableReason = "CourtListener record has no readable text";
+  } else if (frApi) {
+    let bodyHtml = "";
+    if (response.ok) {
+      try {
+        const parsedFr = JSON.parse(raw);
+        if (parsedFr?.body_html_url) {
+          const bodyRes = await get(parsedFr.body_html_url).catch(() => null);
+          if (bodyRes?.ok) bodyHtml = await bodyRes.text();
+        }
+      } catch { /* ignore body fetch failure; metadata + abstract still present */ }
+    }
+    text = response.ok ? formatFederalRegisterDocument(raw, bodyHtml) : "";
+    if (response.ok && !text) unavailableReason = "Federal Register document has no readable text";
+  } else if (usaApi) {
+    text = response.ok ? formatUsaspendingAward(raw) : "";
+    if (response.ok && !text) unavailableReason = "USASpending award record has no readable text";
   }
   // A govinfo bill details page lists only metadata and file links. Add the bill's CRS summary when
   // there is one, so the draft can say what the bill does.

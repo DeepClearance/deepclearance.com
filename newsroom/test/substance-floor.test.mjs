@@ -162,7 +162,7 @@ test("the model can reject a page as not news; the lead is skipped and never dra
     if (target === "https://api.openai.com/v1/chat/completions") { llm++; return Response.json({ choices: [{ message: { content: JSON.stringify({ skip: true, skipReason: "office listing, nothing happened" }) } }] }); }
     return null;
   });
-  const env = { DB, LLM_PROVIDER: "openai", LLM_MODEL: "m", LLM_API_KEY: "k" };
+  const env = { DB, LLM_PROVIDER: "openai", LLM_MODEL: "m", LLM_API_KEY: "k", CADENCE_JSON: JSON.stringify({ minStakesScore: 0 }) };
   const report = await draftLeads(env, Date.now());
   assert.equal(report.notNews, 1);
   assert.equal(report.drafted, 0);

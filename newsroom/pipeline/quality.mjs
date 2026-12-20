@@ -290,3 +290,25 @@ export function legislativePlumbingReason(xCopy) {
   if (INTRODUCED_BY.test(text) && !STATES_CHANGE.test(text)) return "reports who introduced the bill without saying what it changes";
   return null;
 }
+
+// Empty document-existence meta-captions (Josh, 2026-12-20: "WikiLeaks, but not leaks").
+// Rejects captions that merely announce a report, audit, filing, or order exists without stating a
+// concrete buried finding (a dollar/people figure, violation, failure, penalty, or policy shift).
+const DOC_EXISTENCE_PATTERNS = [
+  /\b(?:released|published|issued|posted|filed|submitted|made public) (?:a|an|its|their|the|new) (?:new )?(?:report|audit|study|review|filing|order|notice|bulletin|document|assessment|memorandum|guidance) (?:on|about|regarding|concerning|examining|addressing|titled)\b/i,
+  /^\s*(?:a|the) (?:new )?(?:report|audit|filing|order|document|study|review) (?:from|by|in|at) .{0,80}\b(?:examines|addresses|looks at|discusses|covers|reviews|highlights|shows that a|is available)\b/i,
+  /\b(?:new|recent) (?:court )?(?:filing|filings|records?|documents?)(?:\s+(?:in|at|from)\s+[\w\s.-]{2,40})?\s+(?:show|reveal|indicate)s? (?:that )?(?:the )?(?:case|matter|agency|department) (?:is|was) (?:ongoing|under review|pending|being reviewed)\b/i,
+];
+const CONCRETE_FINDING_SIGNAL = /(?:[$£€]\s?\d|\b\d[\d,]*(?:\.\d+)?\s?(?:million|billion|thousand|percent|%|years?|months?|people|workers|employees|inmates|borrowers|victims|contracts?|counts?|entities|banks?|firms?)\b|\b(?:fined|charged|indicted|sentenced|pleaded guilty|sanctioned|barred|banned|prohibits?|prohibited|blocked|seized|forfeited|awarded .{0,40} without competition|sole[- ]source|failed to|gaps? in|violated|unlawful|improper|misled|reprisal|unsealed|terminated|revoked|suspended|ordered .{0,40} to pay)\b)/i;
+
+// Why xCopy is an empty document-existence announcement instead of a buried finding, or null.
+export function documentExistenceReason(xCopy) {
+  const text = String(xCopy ?? "").replace(/https?:\/\/\S+/g, " ").trim();
+  if (!text) return null;
+  for (const pattern of DOC_EXISTENCE_PATTERNS) {
+    if (pattern.test(text) && !CONCRETE_FINDING_SIGNAL.test(text)) {
+      return "announces that a document or report exists without stating a concrete buried finding";
+    }
+  }
+  return null;
+}

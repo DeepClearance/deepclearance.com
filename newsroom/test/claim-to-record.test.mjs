@@ -206,7 +206,7 @@ test("end-to-end processClaims queues verified Tier-1 draft for editor; autoAdva
   DB.sql.prepare("INSERT INTO claims (outlet, claim_url, url_hash, claim_text, seen_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run("NYT", "https://www.nytimes.com/2026/12/17/story.html", "hash1", "Blackstone spent $1.5 million on Q3 2026 lobbying.", stamp, stamp, stamp);
 
-  const env = { DB, LLM_PROVIDER: "openai", LLM_MODEL: "m", LLM_API_KEY: "k", POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true" };
+  const env = { DB, LLM_PROVIDER: "openai", LLM_MODEL: "m", LLM_API_KEY: "k", POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true", CADENCE_JSON: JSON.stringify({ minStakesScore: 0 }) };
   const proc = await processClaims(env, NOW);
   assert.equal(proc.queued, 1);
   assert.equal(proc.rejected, 0);

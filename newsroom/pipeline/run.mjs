@@ -9,8 +9,8 @@ import { fetchEvidence } from "./evidence.mjs";
 import { fetchFeed } from "./feeds.mjs";
 import { checkDraft } from "./guardrails.mjs";
 import { llmConfigured } from "./llm.mjs";
-import { chooseSlug, cleanTitle, fillerReason, govukReferenceReason, isPlaceholderTitle, substanceReason, legislativePlumbingReason } from "./quality.mjs";
-import { editorialReason, billSubstanceReason, publishedByGroup, sourceCapReason, hasBillProvisions, isLegislative } from "./editorial.mjs";
+import { chooseSlug, cleanTitle, fillerReason, govukReferenceReason, isPlaceholderTitle, substanceReason, legislativePlumbingReason, documentExistenceReason } from "./quality.mjs";
+import { editorialReason, billSubstanceReason, publishedByGroup, sourceCapReason, hasBillProvisions, isLegislative, scoreStakes, stakesReason } from "./editorial.mjs";
 import { byPriority, draftPriority, rankLeads } from "./priority.mjs";
 import { gate, killSwitchOn } from "./scheduler.mjs";
 import { settingsStore } from "./settings.mjs";
@@ -35,8 +35,9 @@ export async function monitor(env, now) {
     await settings.set("feed_turn", (start + perRun) % config.sources.length);
   }
   for (const source of batch) {
+    if (source.role === "wire_tip") continue;
     try {
-      for (const item of await fetchFeed(source)) candidates.push({ ...item, sourceId: source.id, kind: "feed" });
+      for (const item of await fetchFeed(source)) candidates.push({ ...item, sourceId: source.id, kind: "feed", tier: source.tier || "" });
       report.feeds++;
     } catch (error) { report.feedErrors.push(`${source.id}: ${error.message}`); }
   }
@@ -111,6 +112,17 @@ export async function draftLeads(env, now) {
       if (withText) { await mark("skipped", "editorial: " + withText.code + ": " + withText.reason); report.offBeat = (report.offBeat || 0) + 1; continue; }
       const stub = billSubstanceReason({ sourceId: lead.source_id, url: sourceUrl, sourceText: evidence[0].text });
       if (stub) { await mark("skipped", "editorial: " + stub.code + ": " + stub.reason); report.metadataOnly = (report.metadataOnly || 0) + 1; continue; }
+      if (!isPrimaryUrl(sourceUrl, config.primaryDomains)) {
+        await mark("skipped", "editorial: unresolved_wire_tip: wire tip has no verified primary document");
+        report.unresolvedWireTips = (report.unresolvedWireTips || 0) + 1;
+        continue;
+      }
+      const stakesCheck = scoreStakes({ sourceId: lead.source_id, url: sourceUrl, title: lead.title, summary: lead.summary, text: evidence[0].text }, { threshold: config.cadence.minStakesScore });
+      if (!stakesCheck.pass) {
+        await mark("skipped", "editorial: low_stakes: " + stakesCheck.reason);
+        report.lowStakes = (report.lowStakes || 0) + 1;
+        continue;
+      }
       const draft = await draftFromEvidence(env, lead, evidence);
       if (!draft) { await mark("skipped", "no LLM configured"); continue; }
       // The model may reject a page outright (manual, form, routine edit, zero-substance notice).
@@ -120,7 +132,7 @@ export async function draftLeads(env, now) {
       // The slug comes from the headline, not the model (see quality.mjs).
       draft.title = cleanTitle(draft.title);
       draft.slug = chooseSlug(draft.slug, draft.title);
-      Object.assign(draft, { sourceId: lead.source_id, leadUrl: lead.url, leadSummary: lead.summary, leadTitle: lead.title, govukFormat: evidence[0].govukFormat, govukFirstPublishedAt: evidence[0].govukFirstPublishedAt,
+      Object.assign(draft, { sourceId: lead.source_id, leadKind: lead.kind, leadUrl: lead.url, leadSummary: lead.summary, leadTitle: lead.title, govukFormat: evidence[0].govukFormat, govukFirstPublishedAt: evidence[0].govukFirstPublishedAt,
         fetchedAt: evidence[0].fetchedAt });
       const check = checkDraft(draft, evidence, config);
       if (!draft.slug) { check.reasons.push("No usable slug from the title."); check.ok = false; }
@@ -143,7 +155,7 @@ export async function draftLeads(env, now) {
         updates: [], xCopy: String(draft.xCopy || "").slice(0, 3000), draftXCopy: String(draft.xCopy || "").slice(0, 3000),
         claims: check.claims, limits: String(draft.limits || "").slice(0, 2000), image: null,
         priority: draftPriority(draft, lead, check.claims),
-        pipeline: { leadId: lead.id, leadUrl: lead.url, via: lead.via, sourceId: lead.source_id, billProvisions: hasBillProvisions(evidence[0].text), draftedAt: new Date(now).toISOString(), model: `${env.LLM_PROVIDER}:${env.LLM_MODEL}` },
+        pipeline: { leadId: lead.id, leadKind: lead.kind, leadUrl: lead.url, via: lead.via, sourceId: lead.source_id, billProvisions: hasBillProvisions(evidence[0].text), stakes: { score: stakesCheck.score, threshold: stakesCheck.threshold, signals: stakesCheck.signals }, draftedAt: new Date(now).toISOString(), model: `${env.LLM_PROVIDER}:${env.LLM_MODEL}` },
       };
       const cardWarning = check.ok ? await attachGeneratedCard(env, article) : null;
       const reasons = cardWarning ? [...check.reasons, cardWarning] : check.reasons;
@@ -225,20 +237,29 @@ export async function autoAdvance(env, now) {
       const draftSource = article.pipeline?.sourceId || "";
       const quoted = (article.claims || []).map((claim) => claim.quote || "").join("\n");
       const editorial = editorialReason({ sourceId: draftSource, url: draftUrl, title: [candidate.lead_title, article.title].filter(Boolean).join(" "),
-        summary: article.summary, text: [quoted, ...(article.paragraphs || [])].join("\n") });
+        summary: article.summary, text: [quoted, article.xCopy || "", ...(article.paragraphs || [])].join("\n") });
       // Provisions were checked on the fetched source at draft time and recorded on the article. Older
       // drafts have no record; their stored claim quotes stand in for the source text.
       const stubDraft = isLegislative({ sourceId: draftSource, url: draftUrl }) && article.pipeline?.billProvisions === true ? null
         : billSubstanceReason({ sourceId: draftSource, url: draftUrl, sourceText: quoted });
       const plumbing = legislativePlumbingReason(article.xCopy);
+      const docExist = documentExistenceReason(article.xCopy);
+      const unresolvedWire = (candidate.lead_kind === "wire_tip" || article.pipeline?.leadKind === "wire_tip")
+        && !(article.claims || []).some((c) => c.primary && c.sourceUrl);
+      const autoStakes = article.pipeline?.stakes?.score != null ? null
+        : stakesReason({ sourceId: draftSource, url: draftUrl, title: [candidate.lead_title, article.title].filter(Boolean).join(" "),
+          summary: article.summary, text: [quoted, article.xCopy || "", ...(article.paragraphs || [])].join("\n") }, cadence);
       // Source cap: leave the draft as it is and try another source; it can publish once the window frees.
       const capped = sourceCapReason({ sourceId: draftSource, url: draftUrl }, publishedCounts, cadence);
-      if (!editorial && !stubDraft && !plumbing && capped && !filler && !thin && !dup && !isPlaceholderTitle(article.title)) {
+      if (!editorial && !stubDraft && !plumbing && !docExist && !unresolvedWire && !autoStakes && capped && !filler && !thin && !dup && !isPlaceholderTitle(article.title)) {
         report.sourceCapped = [...(report.sourceCapped || []), candidate.slug];
         continue;
       }
       const gate = editorial ? editorial.code + ": " + editorial.reason : stubDraft ? stubDraft.code + ": " + stubDraft.reason
-        : plumbing ? "legislative_plumbing_slop: " + plumbing : null;
+        : unresolvedWire ? "unresolved_wire_tip: wire tip has no verified primary document"
+        : autoStakes ? autoStakes.code + ": " + autoStakes.reason
+        : plumbing ? "legislative_plumbing_slop: " + plumbing
+        : docExist ? "document_existence_slop: " + docExist : null;
       const reason = isPlaceholderTitle(article.title) ? "placeholder title" : filler || thin
         || (dup ? "duplicate: " + dup.reason + " as " + dup.slug : null) || (gate ? "editorial: " + gate : null);
       if (!reason) { next = candidate; break; }

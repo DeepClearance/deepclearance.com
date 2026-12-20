@@ -150,7 +150,7 @@ function llmEnv(t, prompts) {
         claims: [{ claim: "Published.", quote: "published document number " + n + " today", sourceUrl: "https://www.gov.uk/government/news/doc-" + n }], limits: "" }) } }] });
     }
   });
-  return { DB, env: { DB, LLM_PROVIDER: "openai", LLM_MODEL: "m", LLM_API_KEY: "k", CADENCE_JSON: JSON.stringify({ draftsPerRun: 1 }) } };
+  return { DB, env: { DB, LLM_PROVIDER: "openai", LLM_MODEL: "m", LLM_API_KEY: "k", CADENCE_JSON: JSON.stringify({ draftsPerRun: 1, minStakesScore: 0 }) } };
 }
 
 test("draftLeads drafts the highest-tier fresh lead first and never a lead older than leadMaxAgeHours", async (t) => {
@@ -189,7 +189,7 @@ test("auto mode publishes the highest-tier fresh draft, newest first within a ti
     DB.sql.prepare("INSERT INTO pipeline_items (slug, lead_id, status, payload, created_at, updated_at) VALUES (?, ?, 'drafted', ?, ?, ?)").run(slug, id, JSON.stringify(article), created, created);
     DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, 1, 0, ?)").run(slug, JSON.stringify(article));
   };
-  const env = { DB, POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true", CADENCE_JSON: JSON.stringify({ deployMinGapMinutes: 0 }) };
+  const env = { DB, POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true", CADENCE_JSON: JSON.stringify({ deployMinGapMinutes: 0, minStakesScore: 0 }) };
   add("stale-correction", 7 * 60, { priority: { tier: 1, move: "correction", scale: "9 people" } });
   add("newest-plain", 1, { priority: { tier: 4, move: "narrower_record", scale: null } });
   add("older-scale", 50, { priority: { tier: 2, move: "scale", scale: "$2 million" } });

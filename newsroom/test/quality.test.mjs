@@ -116,7 +116,7 @@ async function envFor(t, items, reply) {
     if (url.startsWith("https://api.github.com/")) return new Response(null, { status: 204 });
   });
   return { DB, env: { ...bridgeEnv, DB, SOURCES_JSON: JSON.stringify([{ id: "uk-mod", kind: "feed", url: "https://feeds.example.gov/mod.atom" }]),
-    LEAD_ACCOUNTS_JSON: "[]", LLM_PROVIDER: "openai", LLM_MODEL: "m", LLM_API_KEY: "k", X_TOKEN_KEY: tokenKey() } };
+    LEAD_ACCOUNTS_JSON: "[]", LLM_PROVIDER: "openai", LLM_MODEL: "m", LLM_API_KEY: "k", X_TOKEN_KEY: tokenKey(), CADENCE_JSON: JSON.stringify({ minStakesScore: 0 }) } };
 }
 
 test("pipeline: routine notices and homepage links never become leads; a bad model slug is replaced", async (t) => {
@@ -164,7 +164,7 @@ test("auto mode skips filler and placeholder drafts made before the checks, and 
   add(1, "macdill", "MacDill Air Force Base Bomber Arrested", "https://www.justice.gov/opa/pr/macdill-air-force-base-bomber-arrested", new Date(now - 300_000).toISOString());
   add(2, "housing-local-services-2", "...", "https://www.gov.uk/government/news/some-real-story", new Date(now - 200_000).toISOString());
   add(3, "hazard-notices-scotland", "Hazard Notices for Scotland Firing Ranges", "https://www.gov.uk/government/publications/scotland-firing-times", new Date(now - 100_000).toISOString());
-  const report = await autoAdvance({ DB, POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true" }, now);
+  const report = await autoAdvance({ DB, POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true", CADENCE_JSON: JSON.stringify({ minStakesScore: 0 }) }, now);
   assert.equal(report.published, "macdill");
   assert.deepEqual([...report.fillerSkipped].sort(), ["hazard-notices-scotland", "housing-local-services-2"]);
   const statuses = Object.fromEntries(DB.sql.prepare("SELECT slug, status FROM pipeline_items").all().map((r) => [r.slug, r.status]));
