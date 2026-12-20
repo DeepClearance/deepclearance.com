@@ -164,3 +164,81 @@ export function sourceCapReason({ sourceId = "", url = "" } = {}, counts, cadenc
 }
 
 export { PUBLISHED };
+
+// Stakes / conflict / surprise scorer (Josh, 2026-12-20: "WikiLeaks, but not leaks" — score every
+// candidate on concrete stakes and skip low-scoring slots rather than filling them with routine filings).
+export const DEFAULT_STAKES_THRESHOLD = 4;
+
+const BURIED_RECORD_SOURCE_RE = /^(?:doj-oig|gao-reports|courtlistener-|ofac-sanctions|bis-export-controls|usaspending-sole-source|cftc-enforcement|fed-enforcement|fincen-actions|occ-bulletins|sec-litigation|federal-register-significant)/i;
+const BURIED_RECORD_HOST_RE = /(?:^|\.)(?:oig\.justice\.gov|gao\.gov|usaspending\.gov|fara\.gov|courtlistener\.com)$/i;
+
+export function isBuriedRecordSource({ sourceId = "", tier = "", url = "" } = {}) {
+  if (String(tier || "").toLowerCase() === "buried_record") return true;
+  if (BURIED_RECORD_SOURCE_RE.test(String(sourceId || ""))) return true;
+  return BURIED_RECORD_HOST_RE.test(host(url));
+}
+
+const NAMED_ACTOR_RE = /\b(?:President|White House|Congress|Senate|House|Air Force|Navy|Army|Marine Corps|United States v\.|Department of|Office of the Inspector General|Inspector General|Securities and Exchange Commission|Commodity Futures Trading Commission|Federal Reserve|Federal Trade Commission|Treasury|OFAC|FinCEN|GAO|DOJ|FBI|CIA|DHS|SEC|CFTC|FTC|OCC|CFPB|EPA|FDA|IRS|Pentagon|Supreme Court|District Court|Circuit Court|European Commission|Bank of England|Ministry of Defen[cs]e|Inc\.|Corp\.|Corporation|LLC|LLP|PLLC|Ltd\.|Bank|Holdings|Group|Authority|Commission|Bureau)\b/;
+const STRONG_CONFLICT_RE = /\b(?:veto(?:ed|es|ing)?|arrest(?:ed|s)?|bomber|bombing|terror\w*|prosecut\w*|whistleblow\w*|reprisal|retaliat\w*|misconduct|fraud\w*|waste|abuse|unseal\w*|indict\w*|sentenc\w*|plead(?:ed|s)? guilty|convict\w*|charged|charging|misleading investors|enforcement action|cease[- ]and[- ]desist|consent order|civil money penalty|penalt(?:y|ies)|fined?|sanction\w*|OFAC|SDN|Specially Designated Nationals|special measure|money laundering|export control\w*|entity list|sole[- ]source|not competed|no[- ]bid|debar\w*|subpoena\w*|contempt|injunction|seiz(?:ed|ure)|forfeiture|prohibiting|violation\w*|unlawful|improper|audit finding|security failure|breach|espionage|surveillance|FISA|FOIA|Freedom of Information)\b/i;
+const MODERATE_ACTION_RE = /\b(?:sued|sues|lawsuit|complaint|settlement|investigation|audit|inspection|oversight|enforcement|order|final rule|ruling|decision|directive|waiver|override|veto|tariff|embargo|freeze|probe|review)\b/i;
+const SCALE_FIGURE_RE = /(?:[$£€]\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:thousand|million|billion|trillion|bn|b|m|k)\b)?)|(?:\b\d[\d,]*(?:\.\d+)?(?:\s?(?:thousand|million|billion|trillion))?\s+(?:dollars|pounds|euros|people|persons|workers|employees|inmates|prisoners|patients|veterans|investors|customers|borrowers|victims|troops|soldiers|years?\s+in\s+prison|counts?)\b)/i;
+const POWER_RIGHTS_RE = /\b(?:transparency|epstein|veto(?:ed|es)?|national security|classified|declassif\w*|constitutional|civil liberties|first amendment|fourth amendment|war powers|emergency powers|military|nuclear|missile|cyber\w*|critical infrastructure|sanctions|export controls|money laundering|whistleblower protections|monetary policy|interest rates|federal reserve|bank failure|systemic risk|antitrust|monopoly|prohibit\w*\s+the\s+transmittal|foreign agent|FARA)\b/i;
+const SURPRISE_ANOMALY_RE = /\b(?:gaps?|not fully addressed|failed to|failure to|without competition|sole[- ]source|no[- ]bid|unsealed|undisclosed|secret|conceal\w*|bypass\w*|unauthoriz\w*|overrid\w*|first[- ]ever|record|unprecedented|lacked|missing|omitted|misled|misleading|falsif\w*|fabricat\w*|cover[- ]up|reprisal|banned|barred|prohibit\w*|waiver|exemption)\b/i;
+const ROUTINE_PROCEDURAL_RE = /\b(?:sunshine act meeting|notice of (?:public )?meeting|advisory committee meeting|comment period extended|extension of comment period|information collection|paperwork reduction act|agency information collection activities|routine personnel|appoints? .{0,40} as (?:director|chief|chair|member)|remarks by|speech by|testimony calendar|schedule of (?:upcoming )?meetings|hearing notice|request for nominations|technical correction|typographical error|agenda for)\b/i;
+
+export function scoreStakes(item = {}, { threshold = DEFAULT_STAKES_THRESHOLD } = {}) {
+  const combined = [item.title, item.summary, String(item.text || "").slice(0, 8000)].filter(Boolean).join("\n");
+  const signals = [];
+  const penalties = [];
+  let score = 0;
+
+  if (NAMED_ACTOR_RE.test(combined)) {
+    score += 1;
+    signals.push("named_actor(+1)");
+  }
+  if (STRONG_CONFLICT_RE.test(combined)) {
+    score += 2;
+    signals.push("conflict_or_enforcement(+2)");
+  } else if (MODERATE_ACTION_RE.test(combined)) {
+    score += 1;
+    signals.push("institutional_action(+1)");
+  }
+  if (SCALE_FIGURE_RE.test(combined)) {
+    score += 2;
+    signals.push("concrete_scale(+2)");
+  } else if (POWER_RIGHTS_RE.test(combined)) {
+    score += 1;
+    signals.push("power_or_rights(+1)");
+  }
+  if (SURPRISE_ANOMALY_RE.test(combined)) {
+    score += 1;
+    signals.push("surprise_or_anomaly(+1)");
+  }
+  if (isBuriedRecordSource({ sourceId: item.sourceId, tier: item.tier, url: item.url })) {
+    score += 2;
+    signals.push("buried_record_mine(+2)");
+  }
+  if (ROUTINE_PROCEDURAL_RE.test(combined)) {
+    score -= 3;
+    penalties.push("routine_or_procedural(-3)");
+  }
+  if (item.text && isLegislative({ sourceId: item.sourceId, url: item.url }) && !hasBillProvisions(item.text)) {
+    score -= 2;
+    penalties.push("metadata_only_bill(-2)");
+  }
+
+  const limit = Number.isFinite(Number(threshold)) ? Number(threshold) : DEFAULT_STAKES_THRESHOLD;
+  const pass = score >= limit;
+  const reason = pass
+    ? `stakes ${score}/${limit}: ${signals.join(", ") || "pass"}`
+    : `low stakes (${score}/${limit}): ${[...signals, ...penalties].join(", ") || "no high-stakes signals"}`;
+
+  return { score, threshold: limit, pass, signals, penalties, reason };
+}
+
+export function stakesReason(item = {}, cadence = {}) {
+  const threshold = Number(cadence?.minStakesScore ?? DEFAULT_STAKES_THRESHOLD);
+  const result = scoreStakes(item, { threshold });
+  if (result.pass) return null;
+  return { code: "low_stakes", ...result };
+}

@@ -91,6 +91,7 @@ test("a passing pipeline draft gets a real card in its unpublished revision", as
   const excerpt = "The agency opened a 60-day public comment period on its proposed disclosure rule. Comments close on February 15 under the published docket.";
   DB.sql.prepare("INSERT INTO leads (source_id, kind, url, url_hash, title, seen_at) VALUES (?, 'feed', ?, 'fixture', ?, ?)").run("sec", sourceUrl, title, date);
   env.LLM_PROVIDER = "workers-ai";
+  env.CADENCE_JSON = JSON.stringify({ minStakesScore: 0 });
   env.LLM_MODEL = "unit-test";
   env.AI = { run: async () => ({ response: {
     title, slug: "comment-period", summary: excerpt, xCopy: excerpt,
