@@ -83,7 +83,7 @@ test("active lookup attaches verified DOJ, USASpending and SEC EDGAR records", a
     ["https://api.usaspending.gov/api/v2/search/spending_by_award/", (url, init) => {
       const body = JSON.parse(init.body || "{}");
       if (!body.filters?.time_period) return Response.json({ results: [] });
-      return Response.json({ results: [{ generated_internal_id: usaId, "Recipient Name": "Northrop Beacon Systems", "Awarding Agency": "Department of Defense",
+      return Response.json({ results: [{ generated_internal_id: usaId, "Award Amount": 22000000, "Recipient Name": "Northrop Beacon Systems", "Awarding Agency": "Department of Defense",
         Description: "Northrop Beacon Systems radar sustainment", "Start Date": "2026-12-12" }] });
     }],
     ["https://api.usaspending.gov/api/v2/awards/" + usaId, () => Response.json({ piid: "123", recipient: { recipient_name: "Northrop Beacon Systems" },
@@ -188,4 +188,49 @@ test("drafting prompt carries the Pulitzer / investigative desk-edit standard", 
   assert.match(SYSTEM_PROMPT, /Strictly factual/);
   assert.match(SYSTEM_PROMPT, /without taking a single competing bid/);
   assert.match(SYSTEM_PROMPT, /Medicare paid doctors \$94 billion while letting/);
+});
+
+test("registry search-API endpoints are never attached as the primary record", async () => {
+  const { isRegistrySearchEndpoint } = await import("../pipeline/lead-resolver.mjs");
+  assert.equal(isRegistrySearchEndpoint("https://api.usaspending.gov/api/v2/search/spending_by_award/"), true);
+  assert.equal(isRegistrySearchEndpoint("https://efts.sec.gov/LATEST/search-index?q=x"), true);
+  assert.equal(isRegistrySearchEndpoint("https://www.usaspending.gov/award/CONT_AWD_1"), false);
+  assert.equal(isRegistrySearchEndpoint(FR_DOC), false);
+});
+
+test("same contractor, different award: stated amount and topic words must match the record", async (t) => {
+  const small = "CONT_AWD_SMALL_7008";
+  const big = "CONT_AWD_70Z03827FJ0000034_7008_70Z03827DJ0000002_7008";
+  const routes = [
+    ["https://api.usaspending.gov/api/v2/search/spending_by_award/", (url, init) => {
+      const body = JSON.parse(init.body || "{}");
+      if (!body.filters?.time_period) return Response.json({ results: [{ "Award ID": "x", "Recipient Name": "SIKORSKY AIRCRAFT CORPORATION" }] });
+      return Response.json({ results: [
+        { generated_internal_id: small, "Recipient Name": "SIKORSKY AIRCRAFT CORPORATION", "Awarding Agency": "Department of Homeland Security",
+          "Award Amount": 13988.96, Description: "PURCHASE OF THE BOX ASSEMBLY, BATTERY C TO BE UTILIZED ON USCG MH-60T HELICOPTERS.", "Start Date": "2026-12-16" },
+        { generated_internal_id: big, "Recipient Name": "SIKORSKY AIRCRAFT CORPORATION", "Awarding Agency": "Department of Homeland Security",
+          "Award Amount": 13265200.14, Description: "OVERHAUL OF VARIOUS GEARBOXES TO BE UTILIZED ON USCG MH-60T HELICOPTERS.", "Start Date": "2026-12-16" },
+      ] });
+    }],
+    ["https://api.usaspending.gov/api/v2/awards/" + small, () => Response.json({ recipient: { recipient_name: "SIKORSKY AIRCRAFT CORPORATION" },
+      total_obligation: 13988.96, description: "PURCHASE OF THE BOX ASSEMBLY, BATTERY C TO BE UTILIZED ON USCG MH-60T HELICOPTERS." })],
+    ["https://api.usaspending.gov/api/v2/awards/" + big, () => Response.json({ recipient: { recipient_name: "SIKORSKY AIRCRAFT CORPORATION" },
+      total_obligation: 13265200.14, description: "OVERHAUL OF VARIOUS GEARBOXES TO BE UTILIZED ON USCG MH-60T HELICOPTERS." })],
+    ["https://www.federalregister.gov/api/v1/documents.json?conditions%5Bterm%5D=%22", () => Response.json({ results: [] })],
+  ];
+  const fetchImpl = mockFetch(routes);
+  strictFetch(t, fetchImpl);
+  const m = await matchWireTipToPrimaryRecord({ title: "Homeland Security awards Sikorsky $13.3 million sole-source contract for Coast Guard helicopter gearboxes",
+    url: "https://ap.example/s", outlet: "AP", publishedAt: "2026-12-19T00:00:00Z" }, primaryDomains, {}, NOW, { fetchImpl });
+  assert.equal(m.ok, true, JSON.stringify(m));
+  assert.equal(m.url, "https://www.usaspending.gov/award/" + big);
+  assert.equal(m.provenance?.method, "active_api_search");
+});
+
+test("agency and sub-agency names alone never satisfy overlap", async () => {
+  const { overlapCheck, tipTerms } = await import("../pipeline/active-lookup.mjs");
+  const title = "Homeland Security awards Sikorsky $13.3 million sole-source contract for Coast Guard helicopter gearboxes";
+  const signals = extractLeadSignals(title);
+  const r = overlapCheck(signals, tipTerms(signals, title), "Safety Zones; Fireworks Displays in the USCG East District, Philadelphia, PA. Coast Guard, Department of Homeland Security.");
+  assert.equal(r.ok, false, JSON.stringify(r));
 });

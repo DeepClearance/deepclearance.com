@@ -230,7 +230,11 @@ export async function matchWireTipToPrimaryRecord(tip, primaryDomains, env = {},
 
   // 2. Fall back to primary-record registries (Federal Register, CourtListener, DOJ, Congress, SEC, USASpending, FARA, White House).
   const resolved = await resolvePrimarySource({ title, summary }, primaryDomains, env, now).catch(() => null);
-  if (resolved?.url && isPrimaryUrl(resolved.url, primaryDomains) && String(resolved.excerpt || "").trim().length >= 40) {
+  // A registry search-API endpoint (e.g. USASpending spending_by_award) lists awards; it is not one
+  // specific record a reader can open. Treat it as unresolved so the active lookup can attach the
+  // specific public award page, or fail closed.
+  const searchEndpoint = resolved?.url ? isRegistrySearchEndpoint(resolved.url) : false;
+  if (resolved?.url && !searchEndpoint && isPrimaryUrl(resolved.url, primaryDomains) && String(resolved.excerpt || "").trim().length >= 40) {
     return {
       ok: true,
       url: resolved.url,
@@ -281,4 +285,17 @@ export async function matchWireTipToPrimaryRecord(tip, primaryDomains, env = {},
     url: null,
     activeLookup: active?.attempts || [],
   };
+}
+
+// Registry query endpoints that return result lists rather than a single public record.
+export function isRegistrySearchEndpoint(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname === "api.usaspending.gov" && /^\/api\/v2\/search\//.test(u.pathname)) return true;
+    if (u.hostname === "efts.sec.gov" && u.pathname.startsWith("/LATEST/search-index")) return true;
+    if (/\/api\//.test(u.pathname) && /\/(documents|press_releases)\.json$/.test(u.pathname)) return true;
+    return false;
+  } catch {
+    return false;
+  }
 }

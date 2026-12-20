@@ -90,7 +90,7 @@ export function queryTerm(terms) {
   return "";
 }
 
-const AGENCY_PHRASE = /^(?:(?:u\.?s\.?|united states|us) )?(?:doj|justice|department of justice|justice department|fbi|federal bureau of investigation|sec|securities and exchange commission|cftc|ftc|federal trade commission|treasury|treasury department|ofac|fincen|federal reserve|fed|dhs|homeland security|department of homeland security|pentagon|defense department|department of defense|cia|irs|epa|fda|occ|cfpb|gao|congress|senate|house|white house|state department|commerce department)$/i;
+const AGENCY_PHRASE = /^(?:(?:u\.?s\.?|united states|us) )?(?:doj|justice|department of justice|justice department|fbi|federal bureau of investigation|sec|securities and exchange commission|cftc|ftc|federal trade commission|treasury|treasury department|ofac|fincen|federal reserve|fed|dhs|homeland security|department of homeland security|pentagon|defense department|department of defense|cia|irs|epa|fda|occ|cfpb|gao|congress|senate|house|white house|state department|commerce department|coast guard|uscg|u\.s\. coast guard|security|guard|coast|department|office|bureau|administration|agency|service)$/i;
 export function isAgencyPhrase(phrase) {
   return AGENCY_PHRASE.test(norm(phrase).replace(/[^a-z0-9. ]+/g, " ").replace(/\s+/g, " ").trim());
 }
@@ -102,6 +102,60 @@ function phraseInText(phrase, haystack) {
   if (hay.includes(" " + p + " ")) return true;
   const parts = p.split(" ").filter((w) => w.length >= 4 && !WEAK.has(w));
   return parts.length >= 2 && parts.every((w) => hay.includes(" " + w + " "));
+}
+
+// Specifics a tip states that the attached record must also show: dollar figures ("$13.3 million")
+// and distinctive lowercase topic nouns ("gearboxes"). A record that names the same contractor but a
+// different award (a $14K parts order instead of the $13.3M gearbox overhaul) fails this check.
+const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+export function tipSpecifics(rawText) {
+  const text = String(rawText || "");
+  const amounts = [];
+  const re = /\$\s?(\d[\d,]*(?:\.\d+)?)\s*(trillion|billion|million|thousand|[tbmk]\b)?/gi;
+  for (let m; (m = re.exec(text)); ) {
+    const n = Number(m[1].replace(/,/g, ""));
+    const unit = (m[2] || "").toLowerCase();
+    const mult = { trillion: 1e12, t: 1e12, billion: 1e9, b: 1e9, million: 1e6, m: 1e6, thousand: 1e3, k: 1e3 }[unit] || 1;
+    if (Number.isFinite(n)) amounts.push({ value: n * mult, decimals: (m[1].split(".")[1] || "").length, mult });
+  }
+  const phraseWords = new Set();
+  const nouns = [];
+  for (const w of text.replace(HEADLINE_PREFIX, "").split(/\s+/)) {
+    const clean = w.replace(/[^A-Za-z-]/g, "");
+    if (!clean || /^[A-Z]/.test(clean)) continue;
+    for (const t of tokens(clean)) if (!phraseWords.has(t) && !nouns.includes(t) && t.length >= 5) nouns.push(t);
+  }
+  return { amounts, nouns: nouns.slice(0, 6) };
+}
+
+function amountMatches(a, hay, candidateAmount) {
+  // The tip rounds ("$13.3 million"); accept a record value that rounds to the stated figure.
+  const tol = 0.5 * Math.pow(10, -a.decimals) * a.mult + 1;
+  if (Number.isFinite(candidateAmount) && Math.abs(Math.abs(candidateAmount) - a.value) <= tol) return true;
+  const re = /\$?\s?(\d[\d,]*(?:\.\d+)?)\s*(trillion|billion|million|thousand)?/gi;
+  for (let m; (m = re.exec(hay)); ) {
+    const n = Number(m[1].replace(/,/g, ""));
+    const mult = { trillion: 1e12, billion: 1e9, million: 1e6, thousand: 1e3 }[(m[2] || "").toLowerCase()] || 1;
+    if (Number.isFinite(n) && Math.abs(n * mult - a.value) <= tol) return true;
+  }
+  return false;
+}
+
+export function specificsCheck(specifics, text, candidateAmount) {
+  if (!specifics) return { ok: true, matched: [] };
+  const hay = String(text || "");
+  const matched = [];
+  for (const a of specifics.amounts) {
+    if (!amountMatches(a, hay, candidateAmount)) return { ok: false, matched, reason: "stated dollar amount not in record" };
+    matched.push("$" + a.value);
+  }
+  if (specifics.nouns.length) {
+    const words = new Set(tokens(hay).flatMap((w) => [w, w.replace(/s$/, "")]));
+    const hit = specifics.nouns.filter((n) => words.has(n) || words.has(n.replace(/s$/, "")));
+    if (!hit.length) return { ok: false, matched, reason: "tip topic words absent from record" };
+    matched.push(...hit);
+  }
+  return { ok: true, matched };
 }
 
 // Deterministic entity/topic overlap between the tip and a candidate record.
@@ -201,7 +255,8 @@ const SEARCHES = {
     const rows = (await json(response))?.results || [];
     return rows.filter((r) => r.generated_internal_id).map((r) => ({ api: "usaspending",
       url: "https://www.usaspending.gov/award/" + encodeURIComponent(r.generated_internal_id), title: r["Recipient Name"] || "",
-      date: r["Start Date"] || null, hint: [r["Recipient Name"], r["Awarding Agency"], r.Description].filter(Boolean).join(" ") }));
+      date: r["Start Date"] || null, amount: Number(r["Award Amount"]),
+      hint: [r["Recipient Name"], r["Awarding Agency"], r.Description].filter(Boolean).join(" ") }));
   },
   courtlistener: async ({ term, signals, fetchImpl, timeoutMs, env }) => {
     const q = signals?.caseName || term;
@@ -340,6 +395,7 @@ export async function activePrimaryLookup(tip, signals, primaryDomains, env = {}
   const title = String(tip?.title || tip?.claim_text || "");
   const rawText = [title, tip?.summary].filter(Boolean).join(" ");
   const terms = tipTerms(signals, rawText);
+  const specifics = tipSpecifics(rawText);
   const term = queryTerm(terms);
   if (!term) return { ok: false, reason: "no distinctive search term", attempts, searched: false };
   const window = dateWindow(tip?.publishedAt || tip?.published_at, now().getTime());
@@ -359,6 +415,10 @@ export async function activePrimaryLookup(tip, signals, primaryDomains, env = {}
       if (!dateInWindow(candidate.date, window)) continue;
       // Cheap pre-filter on the search hit before spending a verification fetch.
       if (!overlapCheck(signals, terms, candidate.title + " " + candidate.hint).ok) continue;
+      // Pre-filter on the stated dollar amount only; search-hit titles are too thin for topic words,
+      // which are checked against the verified document text below.
+      if (specifics.amounts.length && Number.isFinite(candidate.amount)
+        && !specificsCheck({ amounts: specifics.amounts, nouns: [] }, candidate.title + " " + candidate.hint, candidate.amount).ok) continue;
       if (verified >= MAX_VERIFY_PER_TIP) break;
       verified++;
       let evidence = null;
@@ -366,6 +426,9 @@ export async function activePrimaryLookup(tip, signals, primaryDomains, env = {}
       if (!evidence) { attempts.push({ api, rejected: candidate.url, reason: "not a verified HTTP 200 non-PDF primary document" }); continue; }
       const overlap = overlapCheck(signals, terms, candidate.title + " " + evidence.text);
       if (!overlap.ok) { attempts.push({ api, rejected: candidate.url, reason: "entity/topic overlap failed" }); continue; }
+      const spec = specificsCheck(specifics, candidate.title + " " + candidate.hint + " " + evidence.text, candidate.amount);
+      if (!spec.ok) { attempts.push({ api, rejected: candidate.url, reason: spec.reason }); continue; }
+      overlap.matched = [...overlap.matched, ...spec.matched];
       return {
         ok: true,
         url: evidence.finalUrl || candidate.url,
