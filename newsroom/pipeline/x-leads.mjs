@@ -12,6 +12,12 @@ const PENDING_MAX_STORED = 30;
 export const ORIGINAL_REPORT_MARK = "[original_report:";
 
 export const originalReportMark = (outlet) => `${ORIGINAL_REPORT_MARK}${outlet}]`;
+// Text of the outlet's own RSS item, stored when the article page was bot-walled.
+export function rssEvidenceText(summary) {
+  const m = String(summary || "").match(/^\[original_report:[^\]]{1,60}\]\[rss_evidence\]([\s\S]+)$/);
+  return m ? m[1].trim() : null;
+}
+
 export function originalReportOutlet(summary) {
   const m = String(summary || "").match(/^\[original_report:([^\]]{1,60})\]/);
   return m ? m[1] : null;
@@ -58,7 +64,8 @@ export async function readLeadAccounts(env, accounts, primaryDomains, settings, 
     if (match?.ok && match.url && isPrimaryUrl(match.url, primaryDomains)) return { url: match.url, summary: "" };
     const report = await findOriginalReport({ title, publishedAt: post.createdAt }, { fetchImpl, now }).catch(() => null);
     if (report?.ok && report.url && isOriginalReportUrl(report.url)) {
-      return { url: report.url, summary: originalReportMark(report.outlet), originalReport: report };
+      const rss = report.evidence_kind === "rss_item" ? `[rss_evidence]${String(report.excerpt || "").replace(/\s+/g, " ").slice(0, 800)}` : "";
+      return { url: report.url, summary: originalReportMark(report.outlet) + rss, originalReport: report };
     }
     return null;
   };

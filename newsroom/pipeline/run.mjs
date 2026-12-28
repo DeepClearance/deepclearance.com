@@ -15,7 +15,7 @@ import { editorialReason, billSubstanceReason, publishedByGroup, sourceCapReason
 import { byPriority, draftPriority, rankLeads } from "./priority.mjs";
 import { gate, killSwitchOn } from "./scheduler.mjs";
 import { settingsStore } from "./settings.mjs";
-import { originalReportOutlet, readLeadAccounts } from "./x-leads.mjs";
+import { originalReportOutlet, readLeadAccounts, rssEvidenceText } from "./x-leads.mjs";
 import { isOriginalReportUrl } from "./original-report.mjs";
 
 const PIPELINE_ACTOR = { actor: "pipeline", actorMethod: "cron" };
@@ -106,7 +106,14 @@ export async function draftLeads(env, now) {
       if (leadFiller) { await mark("skipped", "filler: " + leadFiller); report.filler++; continue; }
       const leadEditorial = editorialReason({ sourceId: lead.source_id, url: lead.url, title: lead.title, summary: lead.summary, requireBeat: false });
       if (leadEditorial) { await mark("skipped", "editorial: " + leadEditorial.code + ": " + leadEditorial.reason); report.offBeat = (report.offBeat || 0) + 1; continue; }
-      const evidence = [await fetchEvidence(lead.url, () => new Date(now), env)];
+      let evidence = [await fetchEvidence(lead.url, () => new Date(now), env)];
+      // Bot-walled outlet: the lead carries the outlet's own RSS item text, verified at lookup time.
+      // Use that text as the evidence, keeping the article URL as the cited source.
+      const rssText = lead.kind === "x" && originalReportOutlet(lead.summary) ? rssEvidenceText(lead.summary) : null;
+      if (rssText && isOriginalReportUrl(lead.url)) {
+        evidence = [{ ok: true, url: lead.url, finalUrl: lead.url, status: evidence[0].status, fetchedAt: evidence[0].fetchedAt,
+          sha256: evidence[0].sha256 || null, text: rssText, rssEvidence: true }];
+      }
       if (!evidence[0].ok || !evidence[0].text) { await mark("skipped", evidence[0].unavailableReason || `source returned ${evidence[0].status}`); continue; }
       // GOV.UK guidance, forms, regulations and manuals, read from the page's own document type.
       const reference = govukReferenceReason({ url: evidence[0].finalUrl || lead.url, title: lead.title,

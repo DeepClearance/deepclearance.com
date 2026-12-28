@@ -185,3 +185,90 @@ test("guardrails: an original-report draft must attribute the outlet; unattribut
   const noMark = checkDraft({ ...draft, originalReportOutlet: null }, evidence, config);
   assert.ok(noMark.reasons.some((r) => /no fetched primary source/.test(r)));
 });
+
+// ---- Bot-walled outlet's own RSS item as evidence (Josh, 2026-12-28 17:37) ----
+const RSS_FEED = "https://rcs.mako.co.il/rss/news-israel.xml";
+const rssItem = (title, url, date, desc) => `<item><title>${title}</title><link>${url}</link><description>${desc}</description><pubDate>${date}</pubDate></item>`;
+const HE_TITLE = "אחרי שבלשכת רה\"מ נמצאו קלסרים ריקים: בדמוקרטים דורשים חקירה";
+const HE_DESC = "ראש הממשלה גדי איזנקוט גילה שלא נשאר בלשכה שום תיעוד מתקופת נתניהו - לא היו קלסרים והמחשבים פורמטו.";
+const WALL = "<html><head><title>Radware Block Page</title></head><body>Radware</body></html>";
+
+function reportFetch({ feedItems = [], bingItems = [], article }) {
+  return async (url) => {
+    if (url === RSS_FEED) return rss(feedItems);
+    if (url.startsWith("https://rcs.mako.co.il/")) return rss([]);
+    if (url.startsWith("https://www.bing.com/news/search")) return rss(bingItems);
+    if (url.startsWith("https://news.google.com/")) return rss([]);
+    if (url === N12) return article();
+    return html("", 404);
+  };
+}
+const tipUW = { title: UW_TEXT, publishedAt: "2026-12-20T19:13:29Z" };
+const atTip = () => new Date("2026-12-20T19:30:00Z");
+
+test("RSS evidence: bot-walled first-party RSS article with matching entities and date attaches", async () => {
+  const r = await findOriginalReport(tipUW, { now: atTip, fetchImpl: reportFetch({
+    feedItems: [rssItem(HE_TITLE, N12, "Sun, 20 Dec 2026 11:11:00 GMT", HE_DESC)], article: () => html(WALL) }) });
+  assert.equal(r.ok, true, JSON.stringify(r.attempts));
+  assert.equal(r.url, N12);
+  assert.equal(r.source_kind, "original_report");
+  assert.equal(r.evidence_kind, "rss_item");
+  assert.match(r.excerpt, /איזנקוט/);
+});
+
+test("RSS evidence: entity mismatch, thin text, missing or out-of-window date fail closed", async () => {
+  const cases = [
+    rssItem("מזג האוויר בתל אביב", N12, "Sun, 20 Dec 2026 11:11:00 GMT", "תחזית מזג האוויר להיום ומחר ברחבי הארץ, טמפרטורות נוחות ורוחות קלות לאורך החוף"),
+    rssItem("איזנקוט נתניהו", N12, "Sun, 20 Dec 2026 11:11:00 GMT", ""),
+    rssItem(HE_TITLE, N12, "", HE_DESC),
+    rssItem(HE_TITLE, N12, "Tue, 01 Dec 2026 11:11:00 GMT", HE_DESC),
+  ];
+  for (const item of cases) {
+    const r = await findOriginalReport(tipUW, { now: atTip, fetchImpl: reportFetch({ feedItems: [item], article: () => html(WALL) }) });
+    assert.equal(r.ok, false, JSON.stringify(r));
+  }
+});
+
+test("RSS evidence: 404/410 article from first-party RSS fails closed; 403 bot wall uses RSS item", async () => {
+  for (const status of [404, 410]) {
+    const r = await findOriginalReport(tipUW, { now: atTip, fetchImpl: reportFetch({
+      feedItems: [rssItem(HE_TITLE, N12, "Sun, 20 Dec 2026 11:11:00 GMT", HE_DESC)], article: () => html("gone", status) }) });
+    assert.equal(r.ok, false, status + " " + JSON.stringify(r));
+  }
+  const r403 = await findOriginalReport(tipUW, { now: atTip, fetchImpl: reportFetch({
+    feedItems: [rssItem(HE_TITLE, N12, "Sun, 20 Dec 2026 11:11:00 GMT", HE_DESC)], article: () => html("forbidden", 403) }) });
+  assert.equal(r403.ok, true, JSON.stringify(r403.attempts));
+  assert.equal(r403.evidence_kind, "rss_item");
+});
+
+test("RSS evidence: bot-walled article found only via Bing fails closed", async () => {
+  const r = await findOriginalReport(tipUW, { now: atTip, fetchImpl: reportFetch({
+    bingItems: [bingItem(HE_TITLE, N12, "Sun, 20 Dec 2026 11:11:00 GMT", HE_DESC)], article: () => html(WALL) }) });
+  assert.equal(r.ok, false, JSON.stringify(r));
+});
+
+test("RSS evidence: readable 200 article still verifies the full article body", async () => {
+  const r = await findOriginalReport(tipUW, { now: atTip, fetchImpl: reportFetch({
+    feedItems: [rssItem(HE_TITLE, N12, "Sun, 20 Dec 2026 11:11:00 GMT", HE_DESC)], article: () => html(N12_HTML) }) });
+  assert.equal(r.ok, true, JSON.stringify(r.attempts));
+  assert.equal(r.evidence_kind, undefined);
+  const mismatch = await findOriginalReport(tipUW, { now: atTip, fetchImpl: reportFetch({
+    feedItems: [rssItem(HE_TITLE, N12, "Sun, 20 Dec 2026 11:11:00 GMT", HE_DESC)],
+    article: () => html("<html><body>" + "Weather report for Tel Aviv with plenty of text. ".repeat(20) + "</body></html>") }) });
+  assert.equal(mismatch.ok, false);
+});
+
+test("RSS evidence: X lead stores the RSS item text, and drafting uses it when the article is bot-walled", async (t) => {
+  const { settings, env } = setup();
+  network(t, () => ({ data: [{ id: "601", text: UW_TEXT, created_at: "2026-12-20T19:13:29Z", entities: {} }], meta: { newest_id: "601" } }),
+    (url) => {
+      if (url === RSS_FEED) return rss([rssItem(HE_TITLE, N12, "Sun, 20 Dec 2026 11:11:00 GMT", HE_DESC)]);
+      if (url === N12) return html(WALL);
+      return null;
+    });
+  const leads = await readLeadAccounts(env, [ACCOUNT], primaryDomains, settings, { now: () => new Date("2026-12-20T19:30:00Z") });
+  assert.equal(leads.length, 1, JSON.stringify(leads));
+  assert.equal(originalReportOutlet(leads[0].summary), "Channel 12");
+  const { rssEvidenceText } = await import("../pipeline/x-leads.mjs");
+  assert.match(rssEvidenceText(leads[0].summary), /נתניהו/);
+});
