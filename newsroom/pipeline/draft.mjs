@@ -57,7 +57,13 @@ export async function draftFromEvidence(env, lead, evidence) {
   const pointer = lead.kind === "x" || lead.kind === "claim" || lead.kind === "wire_tip"
     ? `CIRCULATING CLAIM (${lead.kind === "wire_tip" ? `wire tip from ${lead.outlet || "newsroom"}, NEVER a primary source — write strictly from the attached primary record` : lead.kind === "claim" ? `from ${lead.outlet || "media"}, not a primary source` : "an X post, not a source"}; correctsCirculatingClaim is true only if the source text shows a different version): ${lead.title}\nPOSTED AT: ${lead.via || "unknown"}\n`
     : `LEAD (pointer only, not a source): ${lead.title}\n`;
-  const user = `${pointer}LEAD URL: ${lead.url}\n\n`
+  const originalReport = lead.kind === "x" && /^\[original_report:([^\]]{1,60})\]/.exec(String(lead.summary || ""));
+  const attribution = originalReport
+    ? `ORIGINAL REPORT SOURCE: the attached source is a news report by ${originalReport[1]}, not a government or court record. `
+      + `Attribute it in xCopy (for example "${originalReport[1]} reported"), say when the report relies on an unnamed or anonymous source, `
+      + "and use only facts the report states.\n"
+    : "";
+  const user = `${pointer}${attribution}LEAD URL: ${lead.url}\n\n`
     + evidence.map((item, index) => `SOURCE ${index + 1}: ${item.finalUrl}\nFETCHED: ${item.fetchedAt}\nSOURCE TEXT:\n${item.text.slice(0, 20000)}`).join("\n\n")
     + "\nDESK EDIT: before replying, edit xCopy to the investigative-desk standard in the system instructions: strictly factual, no press-release phrasing, active verbs, concrete scale set against the gap or consequence the record shows, natural read-aloud cadence.\n";
   const reply = await complete(env, SYSTEM_PROMPT, user);

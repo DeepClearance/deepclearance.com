@@ -2,6 +2,7 @@ import { materialityProblem } from "../lib/materiality.mjs";
 import { slugMatchesHeadline } from "../lib/slugify.mjs";
 import { checkPost, composePost } from "../lib/x-text.mjs";
 import { isPrimaryUrl } from "./config.mjs";
+import { isOriginalReportUrl } from "./original-report.mjs";
 import { normalizeForQuote } from "./evidence.mjs";
 import { fillerReason, homepageLinkIn, substanceReason, isPlaceholderTitle, sentenceCount, unexplainedAcronyms, X_MAX_SENTENCES, roboticCaptionReason, legislativePlumbingReason, documentExistenceReason } from "./quality.mjs";
 import { editorialReason, billSubstanceReason } from "./editorial.mjs";
@@ -20,12 +21,17 @@ export function checkDraft(draft, evidence, config) {
       claim: String(claim?.claim || "").slice(0, 1000), quote: String(claim?.quote || "").slice(0, 1000),
       sourceUrl: item?.finalUrl || String(claim?.sourceUrl || ""), fetchedAt: item?.fetchedAt || null,
       sha256: item?.sha256 || null, httpStatus: item?.status || null,
-      primary: Boolean(item?.ok) && isPrimaryUrl(item?.finalUrl || "", config.primaryDomains), quoteFound,
+      primary: Boolean(item?.ok) && isPrimaryUrl(item?.finalUrl || "", config.primaryDomains),
+      // A verified original news report attached to a linkless X lead. Allowed as the cited source,
+      // recorded separately from primary records.
+      ...(draft?.originalReportOutlet ? { originalReport: Boolean(item?.ok && !isPrimaryUrl(item?.finalUrl || "", config.primaryDomains)
+        && isOriginalReportUrl(item?.finalUrl || "")) } : {}),
+      quoteFound,
     };
   });
   if (!claims.length) reasons.push("No claims.");
   claims.forEach((claim, index) => {
-    if (!claim.primary) reasons.push(`Claim ${index + 1} has no fetched primary source.`);
+    if (!claim.primary && !claim.originalReport) reasons.push(`Claim ${index + 1} has no fetched primary source.`);
     if (!claim.quoteFound) reasons.push(`Claim ${index + 1} quote is not in the fetched source.`);
   });
   evidence.forEach((item, index) => {
@@ -65,6 +71,15 @@ export function checkDraft(draft, evidence, config) {
   if (docExist) reasons.push("Document-existence X copy: " + docExist + ".");
   if ((draft?.leadKind === "wire_tip" || draft?.sourceRole === "wire_tip") && !primaryUrl) {
     reasons.push("Unresolved wire tip: wire-only claim has no verified primary record.");
+  }
+  if (draft?.originalReportOutlet) {
+    const outlet = String(draft.originalReportOutlet).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(outlet, "i").test(String(draft?.xCopy || ""))) {
+      reasons.push(`Original-report source must be attributed in the X copy (${draft.originalReportOutlet}).`);
+    }
+    if (!claims.some((claim) => claim.originalReport || claim.primary)) {
+      reasons.push("No verified source link.");
+    }
   }
   if (homepageLinkIn(draft?.xCopy)) reasons.push("X copy links to a site homepage, not the source.");
   // Posting Guidance (2026-12-17): at most three sentences, ordinary language, link only at the end.
