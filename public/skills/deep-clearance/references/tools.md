@@ -11,7 +11,6 @@ Call these on the Deep Clearance MCP server at `https://mcp.deepclearance.com/mc
 | `corruption_lookup` | An actor, jurisdiction, mechanism, or date range | Matching events. Each event keeps its own standard | 1 query |
 | `get_snapshot` | A later turn needs the same dated report | The stored report. It does not re-search | nothing |
 | `flag_gap` | Results came back and did not answer the question | A recorded gap | 1 query |
-| `gap_log` | Corpus maintenance | Gaps sorted by hit count | 1 query |
 
 `search` takes `query`. Optional `source` pins one topic. Optional `when` is `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`. Pass `snapshot` true to store the result and receive `snapshot_id`.
 

@@ -138,6 +138,7 @@ export default function DeskPage() {
       return;
     }
     setClaimOut(data.result);
+    if (data.quota) setQuota((prev) => ({ ...(prev || {}), ...data.quota }));
   }
 
   async function onPattern(event) {
@@ -148,6 +149,7 @@ export default function DeskPage() {
       return;
     }
     setPatternOut(data.result);
+    if (data.quota) setQuota((prev) => ({ ...(prev || {}), ...data.quota }));
   }
 
   async function onLookup(event) {
@@ -158,6 +160,7 @@ export default function DeskPage() {
       return;
     }
     setLookupOut(data.result);
+    if (data.quota) setQuota((prev) => ({ ...(prev || {}), ...data.quota }));
   }
 
   async function onSnapshot(event) {
