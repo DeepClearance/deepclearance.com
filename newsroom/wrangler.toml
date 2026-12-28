@@ -79,6 +79,7 @@ AUTO_DRAFTS_AFTER = "2026-12-11T02:00:00Z"
 # BRIDGE_DEDUPE_URL     webhook address of The Bridge function social_dupe_lookup
 # BRIDGE_DEDUPE_SECRET  Standard Webhooks signing secret (whsec_...), same value on The Bridge's Incoming webhooks
 # DEDUPE_PEER_KEY       key The Bridge sends in x-dedupe-key (its integration newsroom_dedupe)
+# INTEL_MCP_KEY   intel Worker INTERNAL_MCP_KEY. Search only. Never print retrieved passages.
 
 [ai]
 binding = "AI"

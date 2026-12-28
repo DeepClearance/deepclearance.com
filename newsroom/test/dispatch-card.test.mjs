@@ -94,10 +94,10 @@ test("a passing pipeline draft gets a real card in its unpublished revision", as
   env.CADENCE_JSON = JSON.stringify({ minStakesScore: 0 });
   env.LLM_MODEL = "unit-test";
   env.AI = { run: async () => ({ response: {
-    title, slug: "comment-period", summary: excerpt, xCopy: excerpt,
+    title, slug: "federal-reserve-opens-feedback-on-bank-reporting-rules", summary: excerpt, xCopy: excerpt,
     paragraphs: [excerpt], claims: [{ claim: excerpt, quote: excerpt, sourceUrl }],
   } }) };
-  strictFetch(t, (url) => url === sourceUrl ? new Response(excerpt) : null);
+  strictFetch(t, (url) => url === sourceUrl ? new Response(excerpt, { headers: { "content-type": "text/plain" } }) : null);
   const { draftLeads } = await import("../pipeline/run.mjs");
   const report = await draftLeads(env, Date.parse(date + "T12:00:00Z"));
   assert.equal(report.drafted, 1);

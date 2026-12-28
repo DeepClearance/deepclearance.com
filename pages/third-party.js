@@ -30,7 +30,9 @@ export default function ThirdPartyPage() {
             the judge is off and search still works.
           </p>
           <h2>Resend</h2>
-          <p>The support form sends mail through Resend to the support address.</p>
+          <p>The support form, magic-link sign-in, and digest mail send through Resend.</p>
+          <h2>Email</h2>
+          <p>Optional sign-in. The address is stored on the login.</p>
         </div>
       </div>
     </section>

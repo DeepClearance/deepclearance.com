@@ -31,7 +31,7 @@ export default function TermsPage() {
           </p>
           <h2>Account</h2>
           <p>
-            Sign in with GitHub or Nostr. A paid Lightning invoice mints a key
+            Sign in with email, GitHub, or Nostr. A paid Lightning invoice mints a key
             on that login. The key is a secret. You are responsible for where
             you paste it.
           </p>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CORPUS, INDEX_CURATED, INDEX_OUT, INDEX_RECORD } from "../lib/api";
 import { mountHeroField } from "../lib/heroField";
 import IntelChrome from "../components/IntelChrome";
+import ShowcaseCard, { SHOWCASE_CARDS } from "../components/ShowcaseCard";
 import { consumeSessionFromHash, fetchMe } from "../lib/auth";
 import {
   HOMEPAGE_ACTION,
@@ -77,6 +78,13 @@ export default function HomePage() {
           </div>
         </div>
 
+      </section>
+
+      <section className="dc-showcase-lead" aria-label="Sample card">
+        <ShowcaseCard card={SHOWCASE_CARDS[0]} />
+        <p>
+          <Link href="/samples/">See sample cards</Link>
+        </p>
       </section>
 
       <div className="dc-index-bar" aria-label="Corpus at a glance">
@@ -163,21 +171,21 @@ export default function HomePage() {
           <span className="intel-flow__n">1</span>
           <div>
             <strong>Sign in</strong>
-            <p>GitHub or Nostr.</p>
+            <p>Email, GitHub, or Nostr.</p>
           </div>
         </li>
         <li>
           <span className="intel-flow__n">2</span>
           <div>
-            <strong>Pay Lightning</strong>
-            <p>An upgrade keeps the same key.</p>
+            <strong>Pay</strong>
+            <p>Lightning. An upgrade keeps the same key.</p>
           </div>
         </li>
         <li>
           <span className="intel-flow__n">3</span>
           <div>
-            <strong>Connect</strong>
-            <p>Model Context Protocol (MCP). Claude uses OAuth. Others use a Bearer key.</p>
+            <strong>Search</strong>
+            <p>Open the Research Desk, or connect MCP.</p>
           </div>
         </li>
         <li>

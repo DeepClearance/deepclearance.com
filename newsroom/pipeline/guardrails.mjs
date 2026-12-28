@@ -1,3 +1,5 @@
+import { materialityProblem } from "../lib/materiality.mjs";
+import { slugMatchesHeadline } from "../lib/slugify.mjs";
 import { checkPost, composePost } from "../lib/x-text.mjs";
 import { isPrimaryUrl } from "./config.mjs";
 import { normalizeForQuote } from "./evidence.mjs";
@@ -26,8 +28,18 @@ export function checkDraft(draft, evidence, config) {
     if (!claim.primary) reasons.push(`Claim ${index + 1} has no fetched primary source.`);
     if (!claim.quoteFound) reasons.push(`Claim ${index + 1} quote is not in the fetched source.`);
   });
+  evidence.forEach((item, index) => {
+    if (!item?.ok) reasons.push(`Source ${index + 1} fetch failed.`);
+    if (!String(item?.text || "").trim()) reasons.push(`Source ${index + 1} text is empty.`);
+  });
   const slug = String(draft?.slug || "");
   if (!slugPattern.test(slug) || slug.length > 100) reasons.push("Invalid slug.");
+  if (String(draft?.title || "").includes("Dpartment")) reasons.push("The headline contains Dpartment.");
+  if (draft?.title && slug && !slugMatchesHeadline(slug, draft.title)) {
+    reasons.push("The slug does not match the headline.");
+  }
+  const materiality = materialityProblem(draft);
+  if (materiality) reasons.push(materiality);
   for (const field of ["title", "summary", "xCopy"]) if (!draft?.[field]) reasons.push(`Missing ${field}.`);
   if (draft?.title && isPlaceholderTitle(draft.title)) reasons.push("Placeholder title.");
   const filler = fillerReason({ url: claims.find((claim) => claim.primary)?.sourceUrl || "", title: draft?.title, summary: draft?.summary });

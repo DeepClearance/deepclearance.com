@@ -130,7 +130,10 @@ async function route(request, env) {
          FROM editions e WHERE published = 1 AND revision = (SELECT MAX(p.revision) FROM editions p WHERE p.slug = e.slug AND p.published = 1)`,
     ).all();
     return json(results.map(({ content, revision, published_at: publishedAt, updated_at: updatedAt }) => {
-      const { xCopy, draftXCopy, claims, pipeline, generatedCard, cardArtwork, ...article } = JSON.parse(content);
+      const { xCopy, draftXCopy, claims, pipeline, generatedCard, cardArtwork, searchCites, indexExcerpt, ...article } = JSON.parse(content);
+      if (Array.isArray(article.sources)) {
+        article.sources = article.sources.map(({ title, url }) => ({ title, url }));
+      }
       return { ...article, revision, publishedAt, updatedAt };
     }));
   }

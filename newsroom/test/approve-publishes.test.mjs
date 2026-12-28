@@ -5,11 +5,11 @@ import worker from "../worker.mjs";
 import { d1, sha256, strictFetch, tokenKey, bridgeEnv } from "./helpers.mjs";
 
 const origin = "https://newsroom.example";
-const SLUG = "fed-reporting-rule";
+const SLUG = "fed-proposes-a-reporting-rule";
 const DRAFT = {
   slug: SLUG, title: "Fed proposes a reporting rule", summary: "A new reporting rule for bank holding companies.", date: "2026-12-08",
   paragraphs: ["The Federal Reserve proposed a reporting rule for bank holding companies."],
-  sources: [{ title: "Federal Register", url: "https://www.federalregister.gov/documents/example" }], updates: [],
+  sources: [{ title: "Federal Register", url: "https://www.federalregister.gov/documents/example", text: "The Federal Reserve proposed a reporting rule for bank holding companies." }], updates: [],
   xCopy: "The Fed proposes a new reporting rule for bank holding companies.",
   draftXCopy: "The Fed proposes a new reporting rule for bank holding companies.", image: null,
 };

@@ -12,7 +12,7 @@ const FEED = `<rss><channel>
 <item><title>Old item</title><link>https://www.sec.gov/old</link><pubDate>Mon, 02 Nov 2026 10:00:00 GMT</pubDate></item>
 </channel></rss>`;
 const LLM_REPLY = {
-  slug: "sec-charges-example-corp", title: "SEC charges Example Corp. over reserve disclosures", summary: "The SEC filed charges today.",
+  slug: "sec-charges-example-corp-over-reserve-disclosures", title: "SEC charges Example Corp. over reserve disclosures", summary: "The SEC filed charges today.",
   paragraphs: ["The Securities and Exchange Commission charged Example Corp. with misleading investors about its reserves."],
   xCopy: "The US securities regulator charged Example Corp. with misleading investors about its reserves, according to the agency's release.",
   claims: [{ claim: "The SEC charged Example Corp.", quote: "today charged Example Corp. with misleading investors", sourceUrl: SOURCE_URL }],
@@ -148,7 +148,7 @@ test("auto mode needs both switches, debounces deploys, posts within the gate, a
   const { env, DB, calls } = await environment(t, { POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true",
     CADENCE_JSON: JSON.stringify({ quietHoursUtc: [0, 0], peakWindowsUtc: [[0, 24]] }) });
   const first = await runPipeline(env);
-  assert.equal(first.auto.published, "sec-charges-example-corp");
+  assert.equal(first.auto.published, "sec-charges-example-corp-over-reserve-disclosures");
   assert.equal(calls.github, 1);
   assert.equal((await runPipeline(env)).deploy, null, "no second deploy inside the gap");
   assert.deepEqual(calls.x, [], "nothing is posted before the edition is live");
@@ -162,7 +162,7 @@ test("auto mode needs both switches, debounces deploys, posts within the gate, a
   await worker.fetch(new Request("https://n.example/api/editor/kill-switch", { method: "POST",
     headers: { authorization: "Bearer josh-key" }, body: JSON.stringify({ on: false }) }), env);
   const posted = await runPipeline(env);
-  assert.deepEqual(posted.auto.posted, { slug: "sec-charges-example-corp", status: "posted" });
+  assert.deepEqual(posted.auto.posted, { slug: "sec-charges-example-corp-over-reserve-disclosures", status: "posted" });
   const row = DB.sql.prepare("SELECT * FROM approvals WHERE kind = 'x_post'").get();
   assert.equal(row.decision, "auto");
   assert.equal(row.actor, "pipeline");
@@ -177,7 +177,7 @@ test("queue approvals over the hourly cap are recorded and sent later; edits sho
     { ...init, headers: { authorization: "Bearer josh-key", ...init.headers } }), env);
   // Josh edits the drafted X copy and publishes the edition himself.
   const draft = JSON.parse(DB.sql.prepare("SELECT content FROM editions").get().content);
-  const saved = await call("dispatches/sec-charges-example-corp", { method: "PUT", body: JSON.stringify({ ...draft, revision: 1, publish: true,
+  const saved = await call("dispatches/sec-charges-example-corp-over-reserve-disclosures", { method: "PUT", body: JSON.stringify({ ...draft, revision: 1, publish: true,
     xCopy: "The SEC charged Example Corp. with misleading investors about its reserves." }) });
   assert.equal(saved.status, 200);
   const kept = JSON.parse(DB.sql.prepare("SELECT content FROM editions WHERE revision = 2").get().content);
@@ -185,8 +185,8 @@ test("queue approvals over the hourly cap are recorded and sent later; edits sho
   assert.equal(DB.sql.prepare("SELECT status FROM pipeline_items").get().status, "published_manual");
 
   DB.sql.prepare("INSERT INTO x_distribution (slug, revision, status, post_id) VALUES ('other', 1, 'posted', '1')").run();
-  const review = await (await call("x/sec-charges-example-corp")).json();
-  const approved = await (await call("x/sec-charges-example-corp", { method: "POST",
+  const review = await (await call("x/sec-charges-example-corp-over-reserve-disclosures")).json();
+  const approved = await (await call("x/sec-charges-example-corp-over-reserve-disclosures", { method: "POST",
     body: JSON.stringify({ revision: 2, text: review.text, decision: "approve" }) })).json();
   assert.equal(approved.status, "scheduled");
   assert.deepEqual(calls.x, []);
@@ -194,7 +194,7 @@ test("queue approvals over the hourly cap are recorded and sent later; edits sho
   DB.sql.prepare("UPDATE x_distribution SET updated_at = datetime('now', '-2 hours')").run();
   calls.live = true;
   const run = await runPipeline(env);
-  assert.deepEqual(run.scheduled, { slug: "sec-charges-example-corp", status: "posted" });
+  assert.deepEqual(run.scheduled, { slug: "sec-charges-example-corp-over-reserve-disclosures", status: "posted" });
   const ledgerRow = DB.sql.prepare("SELECT * FROM approvals WHERE kind = 'x_post'").get();
   assert.equal(ledgerRow.outcome, "posted");
   const quality = await (await call("quality")).json();
@@ -220,6 +220,6 @@ test("auto mode publishes fresh drafts only: older than draftMaxAgeHours or befo
   assert.equal(DB.sql.prepare("SELECT status FROM pipeline_items").get().status, "drafted", "stale drafts are kept, not deleted");
 
   env.AUTO_DRAFTS_AFTER = new Date(Date.now() - 2 * 3600_000).toISOString();
-  assert.equal((await runPipeline(env)).auto.published, "sec-charges-example-corp", "a fresh draft goes out");
+  assert.equal((await runPipeline(env)).auto.published, "sec-charges-example-corp-over-reserve-disclosures", "a fresh draft goes out");
   assert.equal(published(), 1);
 });

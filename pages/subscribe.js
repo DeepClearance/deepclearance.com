@@ -515,7 +515,7 @@ export default function SubscribePage() {
     onApply: applyReferral,
     onClear: clearReferral,
     label: "Referral",
-    placeholder: "BDI-…",
+    placeholder: "DCI-…",
     inputId: "intel-referral",
     note: "Optional. 5,000 sats off the first Lightning invoice. Cannot combine with a coupon.",
     afterWord: "referral",
@@ -524,7 +524,7 @@ export default function SubscribePage() {
   return (
     <IntelChrome
       title="Checkout"
-      lede="Sign in with GitHub or Nostr. A settled Lightning invoice puts the key on that login. An upgrade keeps the same key."
+      lede="Sign in with email, GitHub, or Nostr. A settled Lightning invoice puts the key on that login. An upgrade keeps the same key."
     >
       <div className="intel-split">
         <article className={`intel-plan${preview ? " intel-plan--coupon" : ""}`}>
@@ -612,8 +612,11 @@ export default function SubscribePage() {
               The key is on <Link href="/account/">Account</Link>.
             </p>
             <div className="hero-ctas intel-ctas">
-              <Link href="/account/" className="btn btn-primary">
-                Open Account
+              <Link href="/desk/" className="btn btn-primary">
+                Open Research Desk
+              </Link>
+              <Link href="/account/" className="btn btn-secondary">
+                Account
               </Link>
             </div>
           </div>

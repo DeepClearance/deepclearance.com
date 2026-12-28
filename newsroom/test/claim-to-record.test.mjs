@@ -230,12 +230,12 @@ test("end-to-end processClaims queues verified Tier-1 draft for editor; autoAdva
 
   // And if a normal Tier-4 draft exists alongside it, autoAdvance publishes the normal one and leaves Tier-1 claim correction queued.
   DB.sql.prepare("INSERT INTO leads (id, source_id, kind, url, url_hash, title, seen_at, status) VALUES (1, 'doj', 'feed', 'https://www.justice.gov/opa/pr/normal', 'h1', 'Normal release', ?, 'drafted')").run(stamp);
-  const normalArticle = { slug: "normal-release", title: "Justice Department Release", summary: "Summary.", paragraphs: ["Body."], sources: [{ title: "doj", url: "https://www.justice.gov/opa/pr/normal" }], xCopy: "The Justice Department announced a federal enforcement settlement today. Court records outline the compliance terms and reporting requirements.", priority: { tier: 4, move: "narrower_record", scale: null } };
-  DB.sql.prepare("INSERT INTO pipeline_items (slug, lead_id, status, payload, created_at, updated_at) VALUES ('normal-release', 1, 'drafted', ?, ?, ?)").run(JSON.stringify(normalArticle), stamp, stamp);
-  DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES ('normal-release', 1, 0, ?)").run(JSON.stringify(normalArticle));
+  const normalArticle = { slug: "justice-department-release", title: "Justice Department Release", summary: "Summary.", date: "2026-12-08", paragraphs: ["Body."], sources: [{ title: "doj", url: "https://www.justice.gov/opa/pr/normal", text: "The Justice Department announced a federal enforcement settlement today." }], xCopy: "The Justice Department announced a federal enforcement settlement today. Court records outline the compliance terms and reporting requirements.", priority: { tier: 4, move: "narrower_record", scale: null } };
+  DB.sql.prepare("INSERT INTO pipeline_items (slug, lead_id, status, payload, created_at, updated_at) VALUES ('justice-department-release', 1, 'drafted', ?, ?, ?)").run(JSON.stringify(normalArticle), stamp, stamp);
+  DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES ('justice-department-release', 1, 0, ?)").run(JSON.stringify(normalArticle));
 
   const auto2 = await autoAdvance(env, NOW + 2000);
-  assert.equal(auto2.published, "normal-release");
+  assert.equal(auto2.published, "justice-department-release");
   assert.equal(DB.sql.prepare("SELECT status FROM pipeline_items WHERE slug = ?").get(claimRow.draft_slug).status, "drafted", "claim correction still untouched in editor queue");
 });
 

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import Link from "next/link";
 import { githubLoginUrl } from "../lib/auth";
+import { WORKER_ORIGIN } from "../lib/api";
 
 export default function AuthCard({
   title = "Sign in",
@@ -8,9 +10,65 @@ export default function AuthCard({
   error,
   busy = false,
 }) {
+  const [email, setEmail] = useState("");
+  const [emailNote, setEmailNote] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+
+  async function onEmail(event) {
+    event.preventDefault();
+    setEmailNote("");
+    setEmailBusy(true);
+    try {
+      const returnTo =
+        typeof window === "undefined"
+          ? "https://deepclearance.com/desk/"
+          : `${window.location.origin}${returnPath.startsWith("/") ? returnPath : `/${returnPath}`}`;
+      const res = await fetch(`${WORKER_ORIGIN.replace(/\/$/, "")}/auth/email/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email, return_to: returnTo }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEmailNote(data.error === "invalid_email" ? "Enter a valid email." : "Could not send the sign-in link.");
+        return;
+      }
+      setEmailNote("Check your email for the sign-in link.");
+    } catch {
+      setEmailNote("Could not send the sign-in link.");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
   return (
     <div className="auth-card">
       {title ? <h3 className="auth-card__title">{title}</h3> : null}
+      <form className="auth-card__email" onSubmit={onEmail}>
+        <label className="intel-field">
+          <span className="intel-panel-label">Email</span>
+          <input
+            className="intel-input"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+        </label>
+        <button
+          type="submit"
+          className="btn btn-primary auth-card__btn"
+          disabled={busy || emailBusy}
+        >
+          Continue with email
+        </button>
+      </form>
+      {emailNote ? <p className="auth-card__hint">{emailNote}</p> : null}
+      <p className="auth-card__or">
+        <span>or</span>
+      </p>
       <a
         className="btn btn-primary auth-card__btn"
         href={githubLoginUrl(returnPath)}
