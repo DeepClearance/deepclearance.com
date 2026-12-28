@@ -15,7 +15,8 @@ import { editorialReason, billSubstanceReason, publishedByGroup, sourceCapReason
 import { byPriority, draftPriority, rankLeads } from "./priority.mjs";
 import { gate, killSwitchOn } from "./scheduler.mjs";
 import { settingsStore } from "./settings.mjs";
-import { readLeadAccounts } from "./x-leads.mjs";
+import { originalReportOutlet, readLeadAccounts } from "./x-leads.mjs";
+import { isOriginalReportUrl } from "./original-report.mjs";
 
 const PIPELINE_ACTOR = { actor: "pipeline", actorMethod: "cron" };
 const paramariboDate = (ms) => new Date(ms - 3 * 3600_000).toISOString().slice(0, 10);
@@ -50,7 +51,10 @@ export async function monitor(env, now) {
   const maxAge = now - config.cadence.leadMaxAgeHours * 3600_000;
   for (const lead of candidates) {
     if (lead.publishedAt && Date.parse(lead.publishedAt) < maxAge) continue;
-    if (!isPrimaryUrl(lead.url, config.primaryDomains)) continue;
+    // An original news report attached to a linkless X lead (marked in summary) is an allowed source,
+    // but it is never treated as a primary record.
+    const originalReport = lead.kind === "x" && originalReportOutlet(lead.summary) && isOriginalReportUrl(lead.url);
+    if (!isPrimaryUrl(lead.url, config.primaryDomains) && !originalReport) continue;
     // Routine notices (stats calendars, pre-release lists, firing times, transparency returns) and
     // homepage-only links never become leads.
     if (fillerReason(lead)) { report.filler++; continue; }
@@ -113,7 +117,9 @@ export async function draftLeads(env, now) {
       if (withText) { await mark("skipped", "editorial: " + withText.code + ": " + withText.reason); report.offBeat = (report.offBeat || 0) + 1; continue; }
       const stub = billSubstanceReason({ sourceId: lead.source_id, url: sourceUrl, sourceText: evidence[0].text });
       if (stub) { await mark("skipped", "editorial: " + stub.code + ": " + stub.reason); report.metadataOnly = (report.metadataOnly || 0) + 1; continue; }
-      if (!isPrimaryUrl(sourceUrl, config.primaryDomains)) {
+      const leadOriginalOutlet = lead.kind === "x" ? originalReportOutlet(lead.summary) : null;
+      const sourceIsOriginalReport = Boolean(leadOriginalOutlet) && isOriginalReportUrl(sourceUrl);
+      if (!isPrimaryUrl(sourceUrl, config.primaryDomains) && !sourceIsOriginalReport) {
         await mark("skipped", "editorial: unresolved_wire_tip: wire tip has no verified primary document");
         report.unresolvedWireTips = (report.unresolvedWireTips || 0) + 1;
         continue;
@@ -133,7 +139,7 @@ export async function draftLeads(env, now) {
       // The slug comes from the headline, not the model (see quality.mjs).
       draft.title = cleanTitle(draft.title);
       draft.slug = chooseSlug(draft.slug, draft.title);
-      Object.assign(draft, { sourceId: lead.source_id, leadKind: lead.kind, leadUrl: lead.url, leadSummary: lead.summary, leadTitle: lead.title, govukFormat: evidence[0].govukFormat, govukFirstPublishedAt: evidence[0].govukFirstPublishedAt,
+      Object.assign(draft, { sourceId: lead.source_id, leadKind: lead.kind, leadUrl: lead.url, leadSummary: lead.summary, leadTitle: lead.title, originalReportOutlet: sourceIsOriginalReport ? leadOriginalOutlet : null, govukFormat: evidence[0].govukFormat, govukFirstPublishedAt: evidence[0].govukFirstPublishedAt,
         fetchedAt: evidence[0].fetchedAt });
       const check = checkDraft(draft, evidence, config);
       if (!draft.slug) { check.reasons.push("No usable slug from the title."); check.ok = false; }
@@ -152,7 +158,7 @@ export async function draftLeads(env, now) {
       const article = {
         slug, title: String(draft.title).slice(0, 240), summary: String(draft.summary).slice(0, 500), date: paramariboDate(now),
         paragraphs: draft.paragraphs?.map((p) => String(p).slice(0, 12000)) || [],
-        sources: [...new Map(check.claims.filter((c) => c.primary).map((c) => {
+        sources: [...new Map(check.claims.filter((c) => c.primary || c.originalReport).map((c) => {
           const item = evidence.find((row) => row.url === c.sourceUrl || row.finalUrl === c.sourceUrl);
           return [c.sourceUrl, { title: `${lead.source_id} · ${(c.fetchedAt || "").slice(0, 10)}`, url: c.sourceUrl, text: item?.text || "" }];
         })).values()],
