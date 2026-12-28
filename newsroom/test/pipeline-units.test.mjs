@@ -38,7 +38,7 @@ const config = loadConfig({});
 const evidence = [{ url: "https://www.sec.gov/newsroom/press-releases/2026-1", finalUrl: "https://www.sec.gov/newsroom/press-releases/2026-1",
   ok: true, status: 200, fetchedAt: "2026-11-26T19:00:00.000Z", sha256: "f".repeat(64),
   text: "The Securities and Exchange Commission today charged Example Corp. with misleading investors about its reserves." }];
-const draft = { slug: "sec-charges-example-corp", title: "SEC charges Example Corp. over reserve disclosures", summary: "An SEC complaint filed today.",
+const draft = { slug: "sec-charges-example-corp-over-reserve-disclosures", title: "SEC charges Example Corp. over reserve disclosures", summary: "An SEC complaint filed today.",
   paragraphs: ["The SEC complaint says..."], xCopy: "The US securities regulator charged Example Corp. with misleading investors about its reserves, according to its press release.",
   claims: [{ claim: "The SEC charged Example Corp.", quote: "today charged Example Corp. with misleading investors", sourceUrl: evidence[0].url }] };
 

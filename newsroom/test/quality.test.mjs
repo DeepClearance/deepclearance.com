@@ -157,16 +157,16 @@ test("auto mode skips filler and placeholder drafts made before the checks, and 
   const stamp = new Date(now - 60_000).toISOString();
   const add = (id, slug, title, url, created) => {
     DB.sql.prepare("INSERT INTO leads (id, source_id, kind, url, url_hash, title, seen_at, status) VALUES (?, 'uk-mod', 'feed', ?, ?, ?, ?, 'drafted')").run(id, url, "h" + id, title, stamp);
-    const article = { slug, title, summary: "Summary.", paragraphs: ["Body."], sources: [{ title: "uk-mod", url }], xCopy: "Federal prosecutors announced an arrest following an investigation into the base incident. Court filings outline the charges brought in federal district court." };
+    const article = { slug, title, summary: "Summary.", date: "2026-12-08", paragraphs: ["Body."], sources: [{ title: "uk-mod", url, text: "Federal prosecutors announced an arrest following an investigation into the base incident." }], xCopy: "Federal prosecutors announced an arrest following an investigation into the base incident. Court filings outline the charges brought in federal district court." };
     DB.sql.prepare("INSERT INTO pipeline_items (slug, lead_id, status, payload, created_at, updated_at) VALUES (?, ?, 'drafted', ?, ?, ?)").run(slug, id, JSON.stringify(article), created, created);
     DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, 1, 0, ?)").run(slug, JSON.stringify(article));
   };
-  add(1, "macdill", "MacDill Air Force Base Bomber Arrested", "https://www.justice.gov/opa/pr/macdill-air-force-base-bomber-arrested", new Date(now - 300_000).toISOString());
+  add(1, "macdill-air-force-base-bomber-arrested", "MacDill Air Force Base Bomber Arrested", "https://www.justice.gov/opa/pr/macdill-air-force-base-bomber-arrested", new Date(now - 300_000).toISOString());
   add(2, "housing-local-services-2", "...", "https://www.gov.uk/government/news/some-real-story", new Date(now - 200_000).toISOString());
   add(3, "hazard-notices-scotland", "Hazard Notices for Scotland Firing Ranges", "https://www.gov.uk/government/publications/scotland-firing-times", new Date(now - 100_000).toISOString());
   const report = await autoAdvance({ DB, POSTING_MODE: "auto", AUTO_POSTING_ENABLED: "true", CADENCE_JSON: JSON.stringify({ minStakesScore: 0 }) }, now);
-  assert.equal(report.published, "macdill");
+  assert.equal(report.published, "macdill-air-force-base-bomber-arrested");
   assert.deepEqual([...report.fillerSkipped].sort(), ["hazard-notices-scotland", "housing-local-services-2"]);
   const statuses = Object.fromEntries(DB.sql.prepare("SELECT slug, status FROM pipeline_items").all().map((r) => [r.slug, r.status]));
-  assert.deepEqual(statuses, { macdill: "published", "housing-local-services-2": "blocked", "hazard-notices-scotland": "blocked" });
+  assert.deepEqual(statuses, { "macdill-air-force-base-bomber-arrested": "published", "housing-local-services-2": "blocked", "hazard-notices-scotland": "blocked" });
 });

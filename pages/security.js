@@ -16,6 +16,7 @@ export default function SecurityPage() {
           <p>
             Tool calls require a paid Bearer key or a Claude OAuth session tied
             to one. Unauthenticated calls fail. A published key can be revoked.
+            A revoked key fails immediately.
           </p>
           <h2>The index</h2>
           <p>

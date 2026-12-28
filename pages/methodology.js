@@ -14,7 +14,9 @@ export default function MethodologyPage() {
         </section>
       ))}
       <p>
-        <Link href="/docs/">Docs</Link> covers connection and tools.
+        Sign in with email, GitHub, or Nostr, pay with Lightning, then open
+        the Research Desk or connect MCP. <Link href="/docs/">Docs</Link> covers
+        connection and tools.
       </p>
     </IntelChrome>
   );

@@ -7,6 +7,7 @@ import AuthCard from "../components/AuthCard";
 import CopyField from "../components/CopyField";
 import IntelChrome from "../components/IntelChrome";
 import {
+  authFetch,
   consumeSessionFromHash,
   fetchAccountKey,
   fetchMe,
@@ -63,7 +64,7 @@ function formatTs(ms) {
   });
 }
 
-function QueryBalance({ apiKey }) {
+function QueryBalance() {
   const btcUsd = useBtcUsd();
   const [balance, setBalance] = useState(null);
   const [usage, setUsage] = useState([]);
@@ -74,10 +75,9 @@ function QueryBalance({ apiKey }) {
   const [paying, setPaying] = useState(false);
 
   async function load() {
-    if (!apiKey) return;
     const [balRes, useRes] = await Promise.all([
-      fetch(`${WORKER_ORIGIN}/api/balance?key=${encodeURIComponent(apiKey)}`),
-      fetch(`${WORKER_ORIGIN}/api/usage?key=${encodeURIComponent(apiKey)}&limit=20`),
+      authFetch(`${WORKER_ORIGIN}/api/balance`),
+      authFetch(`${WORKER_ORIGIN}/api/usage?limit=20`),
     ]);
     if (balRes.ok) setBalance(await balRes.json());
     else setNote("Balance is unavailable.");
@@ -88,19 +88,17 @@ function QueryBalance({ apiKey }) {
   }
 
   useEffect(() => {
-    if (!apiKey) return undefined;
     load().catch(() => setNote("Balance is unavailable."));
     return undefined;
-  }, [apiKey]);
+  }, []);
 
   useEffect(() => {
-    if (!apiKey || !invoice) return undefined;
+    if (!invoice) return undefined;
     const timer = setInterval(() => {
-      fetch(`${WORKER_ORIGIN}/api/topup`, {
+      authFetch(`${WORKER_ORIGIN}/api/topup`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          key: apiKey,
           amount_sats: invoicedSats,
         }),
       })
@@ -114,19 +112,17 @@ function QueryBalance({ apiKey }) {
         .catch(() => {});
     }, 4000);
     return () => clearInterval(timer);
-  }, [apiKey, invoice, invoicedSats]);
+  }, [invoice, invoicedSats]);
 
   async function onTopUp(event) {
     event.preventDefault();
-    if (!apiKey) return;
     setPaying(true);
     setNote("");
     try {
-      const res = await fetch(`${WORKER_ORIGIN}/api/topup`, {
+      const res = await authFetch(`${WORKER_ORIGIN}/api/topup`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          key: apiKey,
           amount_sats: Math.floor(Number(amount) || 0),
         }),
       });
@@ -151,32 +147,33 @@ function QueryBalance({ apiKey }) {
     }
   }
 
-  const remaining = balance?.estimated_queries_remaining;
-  const low = typeof remaining === "number" && remaining < 10;
+  const remaining = balance?.remaining;
+  const used = balance?.used;
+  const limit = balance?.limit;
+  const low = remaining === 0 && Number(balance?.balance_sats || 0) === 0;
   const usd = balance ? usdApprox(balance.balance_sats, btcUsd) : "";
 
   return (
     <div className="intel-panel">
-      <h3>Credits</h3>
-      <p className="intel-plan-blurb">
-        Sats left on this key. Top up with Lightning. Each query spends sats
-        after it runs. Once the day's included queries are used, the balance
-        keeps the key working.
+      <p className="intel-plan-meta">
+        {balance
+          ? `Today's included queries (${Number(used || 0).toLocaleString()} / ${Number(limit || 0).toLocaleString()}, resets 00:00 UTC)`
+          : "Today's included queries (loading, resets 00:00 UTC)"}
       </p>
       {low ? (
         <p className="account-flash">
-          About {remaining} queries left at the recent rate.
+          Today's included queries are used and this key has no overage sats.
         </p>
       ) : null}
+      <h3>Overage credits</h3>
+      <p className="intel-plan-blurb">
+        Sats left on this key. Top up with Lightning. After the day's included
+        queries, overage spends sats.
+      </p>
       <p className="intel-plan-meta">
         {balance
           ? `${Number(balance.balance_sats || 0).toLocaleString()} sats${usd ? ` (${usd})` : ""}`
           : "Loading credits."}
-      </p>
-      <p className="intel-plan-meta">
-        {balance
-          ? `About ${remaining == null ? "unknown" : remaining.toLocaleString()} queries remaining.`
-          : ""}
       </p>
       <p className="intel-plan-meta">
         {balance
@@ -194,7 +191,7 @@ function QueryBalance({ apiKey }) {
           />
         </label>
         <div className="home-ctas intel-ctas">
-          <button type="submit" className="btn btn-primary" disabled={paying || !apiKey}>
+          <button type="submit" className="btn btn-primary" disabled={paying}>
             {paying ? "Starting" : "Pay with Lightning"}
           </button>
         </div>
@@ -207,8 +204,8 @@ function QueryBalance({ apiKey }) {
           <thead>
             <tr>
               <th>When</th>
-              <th>Judge</th>
-              <th>Embed misses</th>
+              <th>Tool</th>
+              <th>Channel</th>
               <th>Sats</th>
             </tr>
           </thead>
@@ -216,8 +213,8 @@ function QueryBalance({ apiKey }) {
             {usage.map((row) => (
               <tr key={row.ts}>
                 <td>{formatTs(row.ts)}</td>
-                <td>{row.typesafe_calls}</td>
-                <td>{row.embed_misses}</td>
+                <td>{row.tool || ""}</td>
+                <td>{row.channel || ""}</td>
                 <td>{row.sats_deducted}</td>
               </tr>
             ))}
@@ -248,7 +245,6 @@ export default function AccountPage() {
   const [status, setStatus] = useState("");
   const [loginErr, setLoginErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [billingKey, setBillingKey] = useState("");
 
   async function refresh() {
     try {
@@ -303,22 +299,6 @@ export default function AccountPage() {
     };
   }, [user?.has_key]);
 
-  useEffect(() => {
-    if (!user?.has_key || key) return undefined;
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await fetchAccountKey();
-        if (!cancelled && data.key) setBillingKey(data.key);
-      } catch {
-        /* balance panel stays quiet until the key is available */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.has_key, key]);
-
   async function onNostr() {
     setLoginErr("");
     setBusy(true);
@@ -352,7 +332,6 @@ export default function AccountPage() {
   async function onLogout() {
     await logout();
     setKey("");
-    setBillingKey("");
     setConnector(null);
     setReferral(null);
     setUser(null);
@@ -415,7 +394,13 @@ export default function AccountPage() {
     .replace(/^@/, "")
     .slice(0, 1)
     .toUpperCase();
-  const provider = user?.github ? "GitHub" : user?.nostr ? "Nostr" : "";
+  const provider = user?.github
+    ? "GitHub"
+    : user?.nostr
+      ? "Nostr"
+      : user?.email
+        ? "Email"
+        : "";
   const plan = tierLabel(user?.key_tier);
   const until = expiryLabel(user?.key_expires_at);
   const canUpgrade = user?.has_key ? upgradeSkus(activeSku(user)).length > 0 : false;
@@ -431,7 +416,7 @@ export default function AccountPage() {
       ? user.has_key
         ? undefined
         : "Pay while signed in. The key stays on this account."
-      : "GitHub or Nostr. A paid key is stored on this account.";
+      : "Email, GitHub, or Nostr. A paid key is stored on this account.";
 
   return (
     <IntelChrome title={title} lede={lede}>
@@ -486,7 +471,7 @@ export default function AccountPage() {
           ) : null}
 
           {user.has_key ? (
-            <QueryBalance apiKey={key || billingKey} />
+            <QueryBalance />
           ) : (
             <div className="intel-panel">
               <h3>Credits</h3>

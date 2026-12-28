@@ -21,9 +21,11 @@ export default function DocsPage() {
     >
       <CopyField value={MCP_URL} label="Copy endpoint" />
       <p>
-        Cursor and other clients send <code>Authorization: Bearer</code>. Claude
-        uses OAuth from Account. Login does not mint a free key. Install steps
-        for the skill are on <Link href="/skills/">Skills</Link>.
+        Sign in with email, GitHub, or Nostr, then pay with Lightning. Search
+        in the Research Desk or connect MCP. Cursor and other clients send{" "}
+        <code>Authorization: Bearer</code>. Claude uses OAuth from Account.
+        Login does not mint a free key. Install steps for the skill are on{" "}
+        <Link href="/skills/">Skills</Link>.
       </p>
       <h2>{DOCS_METHODOLOGY.title}</h2>
       {DOCS_METHODOLOGY.paragraphs.map((text) => (

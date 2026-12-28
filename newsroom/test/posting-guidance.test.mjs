@@ -184,7 +184,7 @@ test("auto mode publishes the highest-tier fresh draft, newest first within a ti
     id++;
     const url = "https://www.justice.gov/opa/pr/" + slug;
     DB.sql.prepare("INSERT INTO leads (id, source_id, kind, url, url_hash, title, seen_at, status) VALUES (?, 'doj', 'feed', ?, ?, ?, ?, 'drafted')").run(id, url, "h" + id, slug, new Date(NOW).toISOString());
-    const article = { slug, title: "Court record " + slug, summary: "Summary.", paragraphs: ["Body."], sources: [{ title: "doj", url }], xCopy: "A federal court sentenced the defendant to prison following a Justice Department prosecution. Court filings detail the underlying charges.", ...extra };
+    const article = { slug, title: "Court record " + slug, summary: "Summary.", date: "2026-12-08", paragraphs: ["Body."], sources: [{ title: "doj", url, text: "A federal court sentenced the defendant to prison following a Justice Department prosecution." }], xCopy: "A federal court sentenced the defendant to prison following a Justice Department prosecution. Court filings detail the underlying charges.", ...extra };
     const created = new Date(NOW - minutesAgo * 60_000).toISOString();
     DB.sql.prepare("INSERT INTO pipeline_items (slug, lead_id, status, payload, created_at, updated_at) VALUES (?, ?, 'drafted', ?, ?, ?)").run(slug, id, JSON.stringify(article), created, created);
     DB.sql.prepare("INSERT INTO editions (slug, revision, published, content) VALUES (?, 1, 0, ?)").run(slug, JSON.stringify(article));

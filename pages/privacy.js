@@ -22,10 +22,11 @@ export default function PrivacyPage() {
           </p>
           <h2>What we store</h2>
           <p>
-            A login identifier from GitHub or Nostr, a hashed API key, plan and
-            expiry, daily query counts, Lightning invoice records, coupon and
-            referral rows, and optional dated snapshots of tool results tied to
-            that key. We do not store a copy of your chat.
+            A login identifier from email, GitHub, or Nostr, the email address on
+            an email login, a hashed API key, plan and expiry, daily query counts,
+            Lightning invoice records, coupon and referral rows, digest-list emails,
+            and optional dated snapshots of tool results tied to that key. We do not
+            store a copy of your chat.
           </p>
           <h2>What we do not sell</h2>
           <p>Account data is not sold. It is used to run the key and the bill.</p>

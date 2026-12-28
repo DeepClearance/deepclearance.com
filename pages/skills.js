@@ -27,9 +27,10 @@ export default function SkillsPage() {
       <CopyField value={MCP_URL} label="Copy endpoint" />
       <p>
         The skill file is <a href={SKILL_URL}>{SKILL_URL}</a>. The zip is{" "}
-        <a href={ZIP_URL}>{ZIP_URL}</a>. Tool calls need a paid key.{" "}
-        <Link href="/docs/">Docs</Link> has the caps. Login does not mint a
-        free key.
+        <a href={ZIP_URL}>{ZIP_URL}</a>. Tool calls need a paid key. Sign in
+        with email, GitHub, or Nostr, pay with Lightning, then open the
+        Research Desk or connect MCP. <Link href="/docs/">Docs</Link> has the
+        caps. Login does not mint a free key.
       </p>
 
       <h2>Claude</h2>

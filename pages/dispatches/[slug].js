@@ -1,4 +1,5 @@
 import Link from "next/link";
+import DispatchLoop from "../../components/DispatchLoop";
 import IntelChrome from "../../components/IntelChrome";
 import { dispatchDate } from "../../lib/dispatches";
 import { SITE_ORIGIN } from "../../lib/pageMeta";
@@ -33,6 +34,9 @@ export default function DispatchPage({ dispatch }) {
           />
         )}
         {dispatch.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+        {dispatch.indexHoldsRelated ? (
+          <p>The Deep Clearance index holds related primary records.</p>
+        ) : null}
         <h2>Sources</h2>
         <ul>
           {dispatch.sources.map(({ title, url }) => (
@@ -49,6 +53,7 @@ export default function DispatchPage({ dispatch }) {
             ))}
           </section>
         )}
+        <DispatchLoop slug={dispatch.slug} />
         <div className="hero-ctas">
           <a className="btn btn-primary" href={`https://x.com/intent/post?${share}`}>Share on X</a>
           <Link className="btn btn-outline" href="/dispatches/">All dispatches</Link>
