@@ -5,6 +5,22 @@
 // not a bot wall), carries real body text, names the tip's people/institutions, and is dated close to
 // the tip.
 
+// Josh, 2026-12-28 17:37 Paramaribo: "Yes, count a blocked outlet's own RSS item as evidence."
+// Only for an article from the outlet's own first-party RSS feed whose page is bot-walled.
+export const MIN_RSS_EVIDENCE_TEXT = 80;
+const RSS_EVIDENCE_MARK = "[rss_evidence]";
+
+export function rssItemEvidence(candidate, names, tipDate, nowMs) {
+  if (candidate?.source !== "rss") return { ok: false, reason: "not from the outlet's own RSS feed" };
+  const text = [candidate.title, candidate.description].map((s) => String(s || "").trim()).filter(Boolean).join(". ");
+  if (text.length < MIN_RSS_EVIDENCE_TEXT) return { ok: false, reason: "RSS item text too thin" };
+  if (!candidate.date || !Number.isFinite(Date.parse(candidate.date))) return { ok: false, reason: "RSS item has no date" };
+  if (!reportDateOk(candidate.date, tipDate, nowMs)) return { ok: false, reason: "RSS item date outside window" };
+  const overlap = reportOverlap(names, text);
+  if (!overlap.ok) return { ok: false, reason: "RSS item does not name the tip's people or institutions" };
+  return { ok: true, text, matched: overlap.matched };
+}
+
 export const ORIGINAL_REPORT_TIMEOUT_MS = 6000;
 export const MAX_REPORT_QUERIES_PER_TIP = 3;
 export const MAX_REPORT_VERIFY_PER_TIP = 3;
@@ -189,6 +205,7 @@ export async function findOriginalReport(tip, options = {}) {
         attempts.push({ outlet: outlet.name, source: source.kind, error: String(error?.name || error?.message || "error") });
       }
     }
+    const rssItems = new Map(candidates.filter((c) => c.source === "rss" && c.link).map((c) => [c.link, c]));
     const seen = new Set();
     for (const candidate of candidates) {
       if (verifies >= MAX_REPORT_VERIFY_PER_TIP) break;
@@ -202,17 +219,52 @@ export async function findOriginalReport(tip, options = {}) {
       // Cheap pre-filter on the headline and snippet before fetching the article.
       if (!reportOverlap(names, candidate.title + " " + candidate.description).ok) continue;
       verifies++;
+      const rssFallback = (why) => {
+        // The evidence must be the outlet's own RSS item. A candidate discovered elsewhere may use it
+        // only if the same article URL also appears in that outlet's first-party feed.
+        const item = candidate.source === "rss" ? candidate : rssItems.get(candidate.link);
+        if (!item) return null;
+
+        if (/\.pdf(?:$|\?)/i.test(candidate.link) || !onOutlet(candidate.link, outlet)) return null;
+        const ev = rssItemEvidence(item, names, tip?.publishedAt, nowMs);
+        if (!ev.ok) { attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: why + "; RSS evidence rejected: " + ev.reason }); return null; }
+        attempts.push({ outlet: outlet.name, rssEvidence: candidate.link, reason: why });
+        return {
+          ok: true,
+          url: candidate.link.split("#")[0],
+          outlet: outlet.name,
+          source_kind: "original_report",
+          evidence_kind: "rss_item",
+          matched: ev.matched,
+          publishedAt: item.date,
+          status: null,
+          excerpt: ev.text.slice(0, 1200),
+          discoveredVia: "rss",
+          attempts,
+        };
+      };
       let response;
       try { response = await get(fetchImpl, candidate.link, timeoutMs); } catch (error) {
         attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "fetch error " + String(error?.name || "") }); continue;
       }
       const type = response.headers.get("content-type") || "";
       const finalUrl = response.url || candidate.link;
+      if (response.status === 404 || response.status === 410) { attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "HTTP " + response.status }); continue; }
+      if (response.status === 403 || response.status === 503) {
+        const fb = rssFallback("HTTP " + response.status + " bot wall");
+        if (fb) return fb;
+        attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "HTTP " + response.status }); continue;
+      }
       if (response.status !== 200) { attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "HTTP " + response.status }); continue; }
       if (/pdf/i.test(type) || /\.pdf(?:$|\?)/i.test(finalUrl)) { attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "PDF" }); continue; }
-      if (!onOutlet(finalUrl, outlet)) { attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "redirected off the outlet domain: " + finalUrl }); continue; }
       const html = await response.text();
-      if (BOT_WALL_RE.test(html.slice(0, 5000))) { attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "bot wall / challenge page" }); continue; }
+      const challengeHost = (() => { try { return /(?:^|\.)perfdrive\.com$/.test(new URL(finalUrl).hostname); } catch { return false; } })();
+      if (challengeHost || BOT_WALL_RE.test(html.slice(0, 5000))) {
+        const fb = rssFallback("bot wall / challenge page");
+        if (fb) return fb;
+        attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "bot wall / challenge page" }); continue;
+      }
+      if (!onOutlet(finalUrl, outlet)) { attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "redirected off the outlet domain: " + finalUrl }); continue; }
       const body = stripTags(html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " "));
       if (body.length < MIN_BODY) { attempts.push({ outlet: outlet.name, rejected: candidate.link, reason: "no real body text" }); continue; }
       const published = (html.match(/(?:article:published_time|datePublished)["']?\s*(?:content=|:)\s*["']([^"']+)/i) || [])[1] || candidate.date;

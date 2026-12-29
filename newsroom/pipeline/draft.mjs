@@ -62,6 +62,9 @@ export async function draftFromEvidence(env, lead, evidence) {
     ? `ORIGINAL REPORT SOURCE: the attached source is a news report by ${originalReport[1]}, not a government or court record. `
       + `Attribute it in xCopy (for example "${originalReport[1]} reported"), say when the report relies on an unnamed or anonymous source, `
       + "and use only facts the report states.\n"
+      + (String(lead.summary || "").includes("[rss_evidence]")
+        ? "RSS ITEM EVIDENCE: the outlet's article page blocks automated reading, so the source text below is the outlet's own RSS item (headline and summary). State only facts in that text.\n"
+        : "")
     : "";
   const user = `${pointer}${attribution}LEAD URL: ${lead.url}\n\n`
     + evidence.map((item, index) => `SOURCE ${index + 1}: ${item.finalUrl}\nFETCHED: ${item.fetchedAt}\nSOURCE TEXT:\n${item.text.slice(0, 20000)}`).join("\n\n")
