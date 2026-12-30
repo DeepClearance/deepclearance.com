@@ -30,8 +30,6 @@ Cursor and other clients send Authorization: Bearer. Claude uses OAuth from http
 - pattern_query: use first for a network or a pattern across institutions. Each claim keeps its own standard. Costs 1 query.
 - flag_gap: record a query that returned results but did not answer the question. Costs 1 query.
 
-gap_log lists those gaps by hit count. It is for the person maintaining the corpus.
-
 Trial is 50 queries a day, Researcher 250, Control 500.
 
 ## Topic pins

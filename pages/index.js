@@ -16,8 +16,8 @@ import {
 function PrimaryAction({ hasKey, signedIn }) {
   if (hasKey) {
     return (
-      <Link href="/account/" className="btn btn-primary">
-        Open Account
+      <Link href="/desk/" className="btn btn-primary">
+        Open Research Desk
       </Link>
     );
   }
@@ -185,7 +185,9 @@ export default function HomePage() {
           <span className="intel-flow__n">3</span>
           <div>
             <strong>Search</strong>
-            <p>Open the Research Desk, or connect MCP.</p>
+            <p>
+              Open the <Link href="/desk/">Research Desk</Link>, or connect MCP.
+            </p>
           </div>
         </li>
         <li>
