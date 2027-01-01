@@ -132,7 +132,8 @@ export async function draftLeads(env, now) {
         continue;
       }
       const stakesCheck = scoreStakes({ sourceId: lead.source_id, url: sourceUrl, title: lead.title, summary: lead.summary, text: evidence[0].text }, { threshold: config.cadence.minStakesScore });
-      if (!stakesCheck.pass) {
+      // X tips are exempt from the stakes filter; beat, source and draft checks still apply.
+      if (lead.kind !== "x" && !stakesCheck.pass) {
         await mark("skipped", "editorial: low_stakes: " + stakesCheck.reason);
         report.lowStakes = (report.lowStakes || 0) + 1;
         continue;
@@ -263,7 +264,7 @@ export async function autoAdvance(env, now) {
       const docExist = documentExistenceReason(article.xCopy);
       const unresolvedWire = (candidate.lead_kind === "wire_tip" || article.pipeline?.leadKind === "wire_tip")
         && !(article.claims || []).some((c) => c.primary && c.sourceUrl);
-      const autoStakes = article.pipeline?.stakes?.score != null ? null
+      const autoStakes = candidate.lead_kind === "x" || article.pipeline?.stakes?.score != null ? null
         : stakesReason({ sourceId: draftSource, url: draftUrl, title: [candidate.lead_title, article.title].filter(Boolean).join(" "),
           summary: article.summary, text: [quoted, article.xCopy || "", ...(article.paragraphs || [])].join("\n") }, cadence);
       // Source cap: leave the draft as it is and try another source; it can publish once the window frees.
